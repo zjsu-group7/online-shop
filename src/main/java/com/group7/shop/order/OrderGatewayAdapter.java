@@ -111,6 +111,15 @@ public class OrderGatewayAdapter implements OrderGateway {
         return orders.findById(id).orElseThrow(() -> BusinessException.notFound("订单不存在"));
     }
 
+    @Transactional(readOnly = true)
+    public OrderView buyerOrder(Long customerId, String orderNo) {
+        Order order = requireOrder(orderNo);
+        if (!order.getCustomerId().equals(customerId)) {
+            throw BusinessException.notFound("订单不存在");
+        }
+        return view(order);
+    }
+
     private PageResult<OrderView> toPageResult(Page<Order> page, int pageNum, int size) {
         List<OrderView> items = page.getContent().stream().map(this::view).toList();
         return new PageResult<>(pageNum, size, page.getTotalElements(), items);
@@ -153,7 +162,9 @@ public class OrderGatewayAdapter implements OrderGateway {
 
     private static String statusCode(OrderStatus status) {
         return switch (status) {
-            case CUSTOMER_SUBMITTED -> OrderStatusCodes.PENDING;
+            case CUSTOMER_SUBMITTED -> OrderStatusCodes.SUBMITTED;
+            case PENDING_PAYMENT -> OrderStatusCodes.UNPAID;
+            case PAID -> OrderStatusCodes.PAID;
             case SELLER_CONFIRMED -> OrderStatusCodes.CONFIRMED;
             case READY_TO_SHIP -> OrderStatusCodes.PACKED;
             case SHIPPED -> OrderStatusCodes.SHIPPED;
@@ -164,7 +175,9 @@ public class OrderGatewayAdapter implements OrderGateway {
 
     private static OrderStatus toStatus(String code) {
         return switch (code) {
-            case OrderStatusCodes.PENDING -> OrderStatus.CUSTOMER_SUBMITTED;
+            case OrderStatusCodes.PENDING, OrderStatusCodes.SUBMITTED -> OrderStatus.CUSTOMER_SUBMITTED;
+            case OrderStatusCodes.UNPAID -> OrderStatus.PENDING_PAYMENT;
+            case OrderStatusCodes.PAID -> OrderStatus.PAID;
             case OrderStatusCodes.CONFIRMED -> OrderStatus.SELLER_CONFIRMED;
             case OrderStatusCodes.PACKED -> OrderStatus.READY_TO_SHIP;
             case OrderStatusCodes.SHIPPED -> OrderStatus.SHIPPED;
@@ -185,10 +198,10 @@ public class OrderGatewayAdapter implements OrderGateway {
 
     private static List<String> allowedActions(OrderStatus status) {
         return switch (status) {
-            case CUSTOMER_SUBMITTED -> List.of("CONFIRM");
+            case PAID -> List.of("CONFIRM");
             case SELLER_CONFIRMED -> List.of("PACK");
             case READY_TO_SHIP -> List.of("SHIP");
-            case SHIPPED -> List.of("COMPLETE");
+            case SHIPPED -> List.of();
             default -> List.of();
         };
     }

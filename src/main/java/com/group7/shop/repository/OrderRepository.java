@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     /** 卖家后台按状态过滤 + 翻页（订单管理域 OrderGateway 适配层使用）。 */
     Page<Order> findByStatus(OrderStatus status, Pageable pageable);
+
+    List<Order> findByStatusAndCreatedAtBefore(OrderStatus status, Instant cutoff);
 
     Optional<Order> findByOrderNo(String orderNo);
 

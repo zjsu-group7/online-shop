@@ -10,6 +10,7 @@ import com.group7.shop.entity.Product;
 import com.group7.shop.repository.CartItemRepository;
 import com.group7.shop.repository.OrderItemRepository;
 import com.group7.shop.repository.OrderRepository;
+import com.group7.shop.repository.PaymentRepository;
 import com.group7.shop.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -32,7 +33,8 @@ class OrderServiceTest {
     private final OrderItemRepository orderItems = mock(OrderItemRepository.class);
     private final CartItemRepository cart = mock(CartItemRepository.class);
     private final ProductRepository products = mock(ProductRepository.class);
-    private final OrderService service = new OrderService(orders, orderItems, cart, products);
+    private final PaymentRepository payments = mock(PaymentRepository.class);
+    private final OrderService service = new OrderService(orders, orderItems, cart, products, payments);
 
     @Test
     void partialShortageKeepsAvailableItemAndSnapshotsPrice() {
@@ -61,6 +63,7 @@ class OrderServiceTest {
         assertThat(result.order().totalAmount()).isEqualByComparingTo("19.00");
         assertThat(result.rejected()).hasSize(1);
         assertThat(result.rejected().get(0).cartItemId()).isEqualTo(22L);
+        assertThat(result.order().status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(first.getLockedStock()).isEqualTo(2);
         assertThat(second.getLockedStock()).isZero();
         ArgumentCaptor<OrderItem> snapshot = ArgumentCaptor.forClass(OrderItem.class);
@@ -91,7 +94,7 @@ class OrderServiceTest {
     }
 
     @Test
-    void completionDeductsStockAndBuyerCannotCancelAfterShipping() {
+    void buyerReceiptCompletesAndCannotCancelAfterShipping() {
         Order order = new Order("number", 1L, new BigDecimal("9.50"), null);
         ReflectionTestUtils.setField(order, "id", 1L);
         order.setStatus(OrderStatus.SHIPPED);
@@ -104,9 +107,10 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> service.cancelByCustomer(1L, 1L))
                 .isInstanceOf(BusinessException.class);
-        service.advanceBySeller(1L, OrderStatus.COMPLETED);
-        assertThat(product.getStock()).isZero();
-        assertThat(product.getLockedStock()).isZero();
+        when(orders.findByOrderNo("number")).thenReturn(Optional.of(order));
+        service.confirmReceipt(1L, "number");
+        assertThat(product.getStock()).isEqualTo(1);
+        assertThat(product.getLockedStock()).isEqualTo(1);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.COMPLETED);
         assertThatThrownBy(() -> service.cancelBySeller(1L)).isInstanceOf(BusinessException.class);
     }
