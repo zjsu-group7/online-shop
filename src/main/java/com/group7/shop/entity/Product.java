@@ -188,6 +188,11 @@ public class Product {
         this.lockedStock = Math.max(0, (lockedStock == null ? 0 : lockedStock) - n);
     }
 
+    /** 售后回补库存（挑战需求 C；退货成功 / 换货退回旧品）：库存 +n。 */
+    public void restoreStock(int n) {
+        this.stock = stockOrZero() + n;
+    }
+
     /** 重新上架：由已下架回到在售，清空关闭信息；库存由服务层校验 > 0。 */
     public void reopen() {
         this.status = ProductStatus.ON_SALE;

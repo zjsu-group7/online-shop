@@ -55,6 +55,19 @@ public class Order {
     @Column(name = "cancel_reason", length = 200)
     private String cancelReason;
 
+    /** 收货地址 id（挑战需求 C；下单时从已配置地址选择，可空表示未选）。 */
+    @Column(name = "address_id")
+    private Long addressId;
+
+    /** 物流商（挑战需求 C；发货时填入）。 */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Carrier carrier;
+
+    /** 运单号（挑战需求 C；发货时填入）。 */
+    @Column(name = "tracking_no", length = 64)
+    private String trackingNo;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -97,6 +110,13 @@ public class Order {
 
     public String getCancelReason() { return cancelReason; }
     public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
+    public Long getAddressId() { return addressId; }
+    public void setAddressId(Long addressId) { this.addressId = addressId; }
+    public Carrier getCarrier() { return carrier; }
+    public void setCarrier(Carrier carrier) { this.carrier = carrier; }
+    public String getTrackingNo() { return trackingNo; }
+    public void setTrackingNo(String trackingNo) { this.trackingNo = trackingNo; }
 
     public void setStatus(OrderStatus status) { this.status = status; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
