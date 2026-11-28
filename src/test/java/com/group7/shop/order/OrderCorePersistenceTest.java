@@ -9,12 +9,14 @@ import com.group7.shop.entity.OrderItem;
 import com.group7.shop.entity.PaymentChannel;
 import com.group7.shop.entity.PaymentStatus;
 import com.group7.shop.entity.Product;
+import com.group7.shop.entity.ShippingAddress;
 import com.group7.shop.repository.CartItemRepository;
 import com.group7.shop.repository.CustomerRepository;
 import com.group7.shop.repository.ProductRepository;
 import com.group7.shop.repository.PaymentRepository;
 import com.group7.shop.repository.OrderRepository;
 import com.group7.shop.repository.OrderItemRepository;
+import com.group7.shop.repository.ShippingAddressRepository;
 import com.group7.shop.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.group7.shop.common.BusinessException;
@@ -51,6 +54,7 @@ class OrderCorePersistenceTest {
     @Autowired private PaymentRepository payments;
     @Autowired private OrderRepository orderRepository;
     @Autowired private OrderItemRepository orderItems;
+    @Autowired private ShippingAddressRepository addresses;
 
     @Test
     void partialShortagePersistsOrderAndCompletingDeductsStock() {
@@ -141,6 +145,11 @@ class OrderCorePersistenceTest {
         CartItem item = cart.save(new CartItem(buyer.getId(), product.getId(), 1));
         String orderNo = orders.checkout(buyer, List.of(item.getId())).order().orderNo();
 
+        mockMvc.perform(get("/api/orders").header("X-Token", buyer.getToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].status").value("UNPAID"))
+                .andExpect(jsonPath("$.data.items[0].allowedActions[0]").value("PAY"));
+
         mockMvc.perform(post("/api/orders/{orderNo}/pay", orderNo)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"channel\":\"BANK_CARD\"}"))
@@ -156,9 +165,31 @@ class OrderCorePersistenceTest {
         orders.advanceBySeller(orderId, OrderStatus.SELLER_CONFIRMED);
         orders.advanceBySeller(orderId, OrderStatus.READY_TO_SHIP);
         orders.advanceBySeller(orderId, OrderStatus.SHIPPED);
+        mockMvc.perform(get("/api/orders").header("X-Token", buyer.getToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].allowedActions[0]").value("CONFIRM_RECEIPT"));
         mockMvc.perform(post("/api/orders/{orderNo}/confirm-receipt", orderNo)
                         .header("X-Token", buyer.getToken()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+    }
+
+    @Test
+    void checkoutUsesDefaultAddressAndRejectsAnotherBuyersAddress() {
+        Customer buyer = customers.save(new Customer("addr_" + UUID.randomUUID().toString().substring(0, 8),
+                "salt", "hash", "13800000000", null));
+        Customer other = customers.save(new Customer("other_" + UUID.randomUUID().toString().substring(0, 8),
+                "salt", "hash", "13800000000", null));
+        ShippingAddress own = addresses.save(new ShippingAddress(buyer.getId(), "收件人", "13800000000",
+                "浙江", "杭州", "西湖", "一号", true));
+        ShippingAddress foreign = addresses.save(new ShippingAddress(other.getId(), "他人", "13800000000",
+                "浙江", "杭州", "西湖", "二号", true));
+        Product product = products.save(new Product("地址商品", "", new BigDecimal("10.00"), null, 2));
+        CartItem item = cart.save(new CartItem(buyer.getId(), product.getId(), 1));
+
+        assertThrows(BusinessException.class,
+                () -> orders.checkout(buyer, List.of(item.getId()), foreign.getId()));
+        CheckoutResult result = orders.checkout(buyer, List.of(item.getId()), null);
+        assertEquals(own.getId(), orderRepository.findById(result.order().id()).orElseThrow().getAddressId());
     }
 }

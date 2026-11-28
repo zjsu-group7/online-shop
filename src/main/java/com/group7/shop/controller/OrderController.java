@@ -30,7 +30,7 @@ public class OrderController {
     @PostMapping
     public Result<CheckoutResult> checkout(@RequestAttribute(CustomerAuthInterceptor.ATTRIBUTE) Customer customer,
                                            @Valid @RequestBody CheckoutRequest request) {
-        return Result.success(orders.checkout(customer, request.cartItemIds()));
+        return Result.success(orders.checkout(customer, request.cartItemIds(), request.addressId()));
     }
 
     @GetMapping

@@ -11,6 +11,7 @@ import com.group7.shop.repository.CartItemRepository;
 import com.group7.shop.repository.OrderItemRepository;
 import com.group7.shop.repository.OrderRepository;
 import com.group7.shop.repository.PaymentRepository;
+import com.group7.shop.repository.ShippingAddressRepository;
 import com.group7.shop.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,7 +35,8 @@ class OrderServiceTest {
     private final CartItemRepository cart = mock(CartItemRepository.class);
     private final ProductRepository products = mock(ProductRepository.class);
     private final PaymentRepository payments = mock(PaymentRepository.class);
-    private final OrderService service = new OrderService(orders, orderItems, cart, products, payments);
+    private final ShippingAddressRepository addresses = mock(ShippingAddressRepository.class);
+    private final OrderService service = new OrderService(orders, orderItems, cart, products, payments, addresses);
 
     @Test
     void partialShortageKeepsAvailableItemAndSnapshotsPrice() {

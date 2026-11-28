@@ -65,7 +65,7 @@ public class OrderGatewayAdapter implements OrderGateway {
         Page<Order> result = (status == null)
                 ? orders.findAll(pageable)
                 : orders.findByStatus(toStatus(status), pageable);
-        return toPageResult(result, page, size);
+        return toPageResult(result, page, size, false);
     }
 
     @Override
@@ -73,7 +73,7 @@ public class OrderGatewayAdapter implements OrderGateway {
     public PageResult<OrderView> buyerOrders(Long customerId, int page, int size) {
         PageRequest pageable = PageRequest.of(page - 1, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-        return toPageResult(orders.findByCustomerId(customerId, pageable), page, size);
+        return toPageResult(orders.findByCustomerId(customerId, pageable), page, size, true);
     }
 
     @Override
@@ -97,7 +97,7 @@ public class OrderGatewayAdapter implements OrderGateway {
     public OrderView cancelByBuyer(Long customerId, String orderNo, String reason) {
         Order order = requireOrder(orderNo);
         orderService.cancelByCustomer(customerId, order.getId(), reason);
-        return view(refetch(order.getId()));
+        return view(refetch(order.getId()), true);
     }
 
     /* ==================== 内部工具 ==================== */
@@ -117,15 +117,19 @@ public class OrderGatewayAdapter implements OrderGateway {
         if (!order.getCustomerId().equals(customerId)) {
             throw BusinessException.notFound("订单不存在");
         }
-        return view(order);
+        return view(order, true);
     }
 
-    private PageResult<OrderView> toPageResult(Page<Order> page, int pageNum, int size) {
-        List<OrderView> items = page.getContent().stream().map(this::view).toList();
+    private PageResult<OrderView> toPageResult(Page<Order> page, int pageNum, int size, boolean buyer) {
+        List<OrderView> items = page.getContent().stream().map(order -> view(order, buyer)).toList();
         return new PageResult<>(pageNum, size, page.getTotalElements(), items);
     }
 
     private OrderView view(Order order) {
+        return view(order, false);
+    }
+
+    private OrderView view(Order order, boolean buyer) {
         List<OrderItemView> itemViews = orderItems.findByOrderIdOrderByIdAsc(order.getId()).stream()
                 .map(this::itemView).toList();
         Customer customer = customers.findById(order.getCustomerId()).orElse(null);
@@ -140,7 +144,7 @@ public class OrderGatewayAdapter implements OrderGateway {
                 itemViews.size(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
-                allowedActions(order.getStatus()),
+                allowedActions(order.getStatus(), buyer),
                 order.getCancelReason(),
                 itemViews
         );
@@ -196,7 +200,14 @@ public class OrderGatewayAdapter implements OrderGateway {
         };
     }
 
-    private static List<String> allowedActions(OrderStatus status) {
+    private static List<String> allowedActions(OrderStatus status, boolean buyer) {
+        if (buyer) {
+            return switch (status) {
+                case PENDING_PAYMENT -> List.of("PAY");
+                case SHIPPED -> List.of("CONFIRM_RECEIPT");
+                default -> List.of();
+            };
+        }
         return switch (status) {
             case PAID -> List.of("CONFIRM");
             case SELLER_CONFIRMED -> List.of("PACK");

@@ -19,6 +19,7 @@ import com.group7.shop.repository.OrderItemRepository;
 import com.group7.shop.repository.OrderRepository;
 import com.group7.shop.repository.PaymentRepository;
 import com.group7.shop.repository.ProductRepository;
+import com.group7.shop.repository.ShippingAddressRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -41,21 +42,33 @@ public class OrderService {
     private final CartItemRepository cart;
     private final ProductRepository products;
     private final PaymentRepository payments;
+    private final ShippingAddressRepository addresses;
 
     public OrderService(OrderRepository orders, OrderItemRepository orderItems,
-                        CartItemRepository cart, ProductRepository products, PaymentRepository payments) {
+                        CartItemRepository cart, ProductRepository products, PaymentRepository payments,
+                        ShippingAddressRepository addresses) {
         this.orders = orders;
         this.orderItems = orderItems;
         this.cart = cart;
         this.products = products;
         this.payments = payments;
+        this.addresses = addresses;
     }
 
     @Transactional
     public CheckoutResult checkout(Customer customer, List<Long> selectedIds) {
+        return checkout(customer, selectedIds, null);
+    }
+
+    @Transactional
+    public CheckoutResult checkout(Customer customer, List<Long> selectedIds, Long addressId) {
         if (selectedIds == null || selectedIds.isEmpty() || selectedIds.stream().anyMatch(id -> id == null)) {
             throw BusinessException.badRequest("请选择购物车商品");
         }
+        Long selectedAddressId = addressId == null
+                ? addresses.findByCustomerIdAndDefaultFlagTrue(customer.getId()).map(a -> a.getId()).orElse(null)
+                : addresses.findByIdAndCustomerId(addressId, customer.getId())
+                    .orElseThrow(() -> BusinessException.notFound("收货地址不存在")).getId();
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(selectedIds));
         List<CartItem> selected = cart.findByCustomerIdAndIdIn(customer.getId(), ids);
         if (selected.size() != ids.size()) {
@@ -84,6 +97,7 @@ public class OrderService {
         Order order = orders.save(new Order(UUID.randomUUID().toString().replace("-", ""),
                 customer.getId(), total, customer.getDefaultTradePlace()));
         order.setStatus(OrderStatus.PENDING_PAYMENT);
+        order.setAddressId(selectedAddressId);
         for (int i = 0; i < accepted.size(); i++) {
             CartItem item = accepted.get(i);
             Product product = locked.get(i);
