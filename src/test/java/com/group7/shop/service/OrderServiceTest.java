@@ -78,6 +78,7 @@ class OrderServiceTest {
     void cancelReleasesLockAndStateCannotSkip() {
         Order order = new Order("number", 1L, new BigDecimal("9.50"), null);
         ReflectionTestUtils.setField(order, "id", 1L);
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
         Product product = new Product("商品", "", new BigDecimal("9.50"), null, 2);
         product.lockStock(1);
         when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
@@ -96,7 +97,7 @@ class OrderServiceTest {
     }
 
     @Test
-    void buyerReceiptCompletesAndCannotCancelAfterShipping() {
+    void buyerReceiptCompletesAndPaidOrderCannotBeCancelledByBuyer() {
         Order order = new Order("number", 1L, new BigDecimal("9.50"), null);
         ReflectionTestUtils.setField(order, "id", 1L);
         order.setStatus(OrderStatus.SHIPPED);

@@ -119,8 +119,8 @@ public class OrderService {
         if (!order.getCustomerId().equals(customerId)) {
             throw BusinessException.notFound("订单不存在");
         }
-        if (order.getStatus().ordinal() >= OrderStatus.SHIPPED.ordinal()) {
-            throw BusinessException.conflict("发货后不能取消订单");
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw BusinessException.conflict("仅待支付订单可由买家取消");
         }
         return cancel(order, reason);
     }

@@ -100,7 +100,7 @@ class OrderCorePersistenceTest {
     }
 
     @Test
-    void paidCancellationRefundsOriginalChannelAndRestoresStock() {
+    void sellerCancellationRefundsPaidOrderWhileBuyerCannotCancel() {
         Customer buyer = customers.save(new Customer("refund_" + UUID.randomUUID().toString().substring(0, 8),
                 "salt", "hash", "13800000000", null));
         Product product = products.save(new Product("退款商品", "", new BigDecimal("25.00"), null, 1));
@@ -109,7 +109,8 @@ class OrderCorePersistenceTest {
         Long orderId = result.order().id();
         orders.pay(buyer.getId(), result.order().orderNo(), PaymentChannel.WECHAT);
 
-        orders.cancelByCustomer(buyer.getId(), orderId);
+        assertThrows(BusinessException.class, () -> orders.cancelByCustomer(buyer.getId(), orderId));
+        orders.cancelBySeller(orderId);
         assertEquals(OrderStatus.CANCELLED, orders.listCustomerOrders(buyer.getId(), 1, 12)
                 .getContent().get(0).status());
         assertEquals(1, products.findById(product.getId()).orElseThrow().getStock());
