@@ -55,6 +55,7 @@ class OrderCorePersistenceTest {
     @Autowired private OrderRepository orderRepository;
     @Autowired private OrderItemRepository orderItems;
     @Autowired private ShippingAddressRepository addresses;
+    @Autowired private OrderGatewayAdapter gateway;
 
     @Test
     void partialShortagePersistsOrderAndCompletingDeductsStock() {
@@ -86,6 +87,10 @@ class OrderCorePersistenceTest {
         assertEquals(0, products.findById(available.getId()).orElseThrow().getLockedStock());
         orders.advanceBySeller(orderId, OrderStatus.SELLER_CONFIRMED);
         orders.advanceBySeller(orderId, OrderStatus.READY_TO_SHIP);
+        assertThrows(BusinessException.class,
+                () -> gateway.advance(result.order().orderNo(), OrderAction.SHIP));
+        assertEquals(OrderStatus.READY_TO_SHIP,
+                orderRepository.findById(orderId).orElseThrow().getStatus());
         orders.advanceBySeller(orderId, OrderStatus.SHIPPED);
         orders.confirmReceipt(buyer.getId(), result.order().orderNo());
         assertEquals(1, products.findById(available.getId()).orElseThrow().getStock());

@@ -195,8 +195,7 @@ public class OrderGatewayAdapter implements OrderGateway {
         return switch (action) {
             case CONFIRM -> OrderStatus.SELLER_CONFIRMED;
             case PACK -> OrderStatus.READY_TO_SHIP;
-            case SHIP -> OrderStatus.SHIPPED;
-            case COMPLETE -> OrderStatus.COMPLETED;
+            case SHIP, COMPLETE -> throw BusinessException.badRequest("发货请使用专用接口，完成交易由买家确认收货");
         };
     }
 
