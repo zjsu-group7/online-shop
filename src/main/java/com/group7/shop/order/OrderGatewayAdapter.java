@@ -120,6 +120,17 @@ public class OrderGatewayAdapter implements OrderGateway {
         return view(order, true);
     }
 
+    /**
+     * 卖家视角的单条订单读模型（李宇轩的发货与售后处理使用）。
+     *
+     * <p>卖家能看到全部订单，因而不做归属过滤；订单不存在仍返回 404，与列表接口口径一致。
+     * 卖家端不做买家侧的 {@code PAY / CONFIRM_RECEIPT} 动作，因此按卖家口径组装动作列表。
+     */
+    @Transactional(readOnly = true)
+    public OrderView sellerOrder(String orderNo) {
+        return view(requireOrder(orderNo), false);
+    }
+
     private PageResult<OrderView> toPageResult(Page<Order> page, int pageNum, int size, boolean buyer) {
         List<OrderView> items = page.getContent().stream().map(order -> view(order, buyer)).toList();
         return new PageResult<>(pageNum, size, page.getTotalElements(), items);

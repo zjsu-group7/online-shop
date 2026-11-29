@@ -219,12 +219,12 @@ class OrderAdminIntegrationTest {
     }
 
     @Test
-    @DisplayName("跳级推进 → 409（五态单向，不可跳级/回退）")
+    @DisplayName("跳级推进 → 409（7 态单向，不可跳级/回退）")
     void sellerCannotSkipState() throws Exception {
         mockMvc.perform(post("/api/seller/orders/SO-A-1/advance")
                         .header("X-Token", sellerToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"action\":\"SHIP\"}"))
+                        .content("{\"action\":\"PACK\"}"))
                 .andExpect(status().isConflict());
         assertEquals("PENDING", gateway.statusOf("SO-A-1"));
     }
