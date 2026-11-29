@@ -24,6 +24,8 @@
         <a class="btn btn-ghost btn-sm" href="profile.html">个人中心</a>
         <a class="btn btn-ghost btn-sm" href="cart.html">购物车</a>
         <a class="btn btn-ghost btn-sm" href="favorite.html">收藏</a>
+        <a class="btn btn-ghost btn-sm" href="addresses.html">收货地址</a>
+        <a class="btn btn-ghost btn-sm" href="after-sale.html">我的售后</a>
         <button type="button" class="btn btn-ghost-danger btn-sm" id="nav-logout">退出</button>
       </div>
       <a class="seller-entry" href="admin.html">卖家后台</a>
@@ -38,7 +40,7 @@
       <h3 class="card-title">我的订单</h3>
       <span class="card-sub" id="orders-count" style="margin:0"></span>
     </div>
-    <p class="card-sub">订单状态单向推进：客户下单 → 商家确认 → 备货完成 → 开始发货 → 交易完成；开始发货前可整单取消</p>
+    <p class="card-sub">订单状态：待支付 → 已支付 → 商家确认 → 备货完成 → 开始发货 → 交易完成；待支付订单可去支付，发货后可查物流、确认收货</p>
 
     <div id="orders-loading">
       <div class="skeleton sk-line"></div>
@@ -63,8 +65,43 @@
 </main>
 
 <footer class="site-footer">
-  第 7 组 · 在线购物系统 · 迭代 4（挑战需求 B）· 买家端
+  第 7 组 · 在线购物系统 · 迭代 5（挑战需求 C）· 买家端
 </footer>
+
+<!-- 支付弹窗 -->
+<div class="modal" id="pay-modal" hidden>
+  <div class="modal-box">
+    <h3 class="card-title">订单支付</h3>
+    <p class="card-sub" id="pay-modal-order"></p>
+    <div class="form-field">
+      <label for="pay-channel">支付渠道 <span style="color:var(--danger)">*</span></label>
+      <select class="input" id="pay-channel">
+        <option value="BANK_CARD">银行卡</option>
+        <option value="CREDIT_CARD">信用卡</option>
+        <option value="ALIPAY">支付宝</option>
+        <option value="WECHAT">微信支付</option>
+      </select>
+      <p class="field-hint">模拟支付：确认后立即支付成功，订单转为「已支付」</p>
+    </div>
+    <p style="font-size:14px;margin:4px 0 0">应付金额：<b style="color:var(--danger)" id="pay-modal-amount">￥0.00</b></p>
+    <div class="modal-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-ghost" id="pay-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="pay-confirm">确认支付</button>
+    </div>
+  </div>
+</div>
+
+<!-- 物流查询弹窗 -->
+<div class="modal" id="logistics-modal" hidden>
+  <div class="modal-box" style="max-width:520px">
+    <h3 class="card-title">物流轨迹</h3>
+    <p class="card-sub" id="logistics-head"></p>
+    <div id="logistics-body"></div>
+    <div class="modal-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-ghost" id="logistics-close">关闭</button>
+    </div>
+  </div>
+</div>
 
 <script src="js/common.js"></script>
 <script src="js/api.js"></script>

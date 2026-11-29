@@ -486,8 +486,9 @@
        状态：CUSTOMER_SUBMITTED → SELLER_CONFIRMED → READY_TO_SHIP → SHIPPED → COMPLETED，另有 CANCELLED */
 
     /* 购物车多选下单：入参是购物车条目 itemId 数组（cartItemIds，正是我们购物车的主键）
-       → { order, rejected: [{ cartItemId?, productId?, name, reason, ... }] }（逐件校验，缺货不进订单、保留购物车） */
-    submitOrder: function (cartItemIds) {
+       → { order, rejected: [{ cartItemId?, productId?, name, reason, ... }] }（逐件校验，缺货不进订单、保留购物车）
+       迭代 5：新增 addressId（选填）；缺省由后端使用默认收货地址 */
+    submitOrder: function (cartItemIds, addressId) {
       if (MOCK) {
         var ids = (cartItemIds || []).map(Number);
         var order = { id: MOCK_ORDER_SEQ++, orderNo: 'MOCK' + Date.now(),
@@ -516,8 +517,10 @@
         MOCK_ORDERS.unshift(order);
         return Promise.resolve({ order: order, rejected: rejected });
       }
+      var body = { cartItemIds: (cartItemIds || []).map(Number) };
+      if (addressId !== undefined && addressId !== null && addressId !== '') body.addressId = Number(addressId);
       return request(BUYER + '/purchase-orders', {
-        method: 'POST', auth: 'customer', body: { cartItemIds: (cartItemIds || []).map(Number) }
+        method: 'POST', auth: 'customer', body: body
       });
     },
 
@@ -595,6 +598,102 @@
         return Promise.resolve(Object.assign({}, o3));
       }
       return request('/api/seller/orders/' + encodeURIComponent(orderNo) + '/cancel', { method: 'POST', auth: 'seller' });
+    },
+
+    /* ==================== 迭代 5（v5 · 挑战需求 C） ====================
+       契约以《接口设计》第十一节为准；支付 / 物流均为后端模拟实现。
+       买家侧统一走 /api/customer/** 与 /api/orders/**，卖家侧走 /api/seller/**。 */
+
+    /* ---------- 支付（买家） ---------- */
+    /* POST /api/orders/{orderNo}/pay  { channel } → { order, payment }
+       channel: BANK_CARD | CREDIT_CARD | ALIPAY | WECHAT */
+    payOrder: function (orderNo, channel) {
+      return request('/api/orders/' + encodeURIComponent(orderNo) + '/pay', {
+        method: 'POST', auth: 'customer', body: { channel: channel }
+      });
+    },
+
+    /* ---------- 物流（买家） ---------- */
+    /* GET /api/orders/{orderNo}/logistics → LogisticsView
+       { orderNo, carrier, carrierText, trackingNo, status, traces: [{ status, statusText, time, description }] } */
+    getLogistics: function (orderNo) {
+      return request('/api/orders/' + encodeURIComponent(orderNo) + '/logistics', { auth: 'customer' });
+    },
+
+    /* ---------- 确认收货（买家） ---------- */
+    /* POST /api/orders/{orderNo}/confirm-receipt → OrderView（仅 SHIPPED 可确认） */
+    confirmReceipt: function (orderNo) {
+      return request('/api/orders/' + encodeURIComponent(orderNo) + '/confirm-receipt', {
+        method: 'POST', auth: 'customer'
+      });
+    },
+
+    /* ---------- 收货地址（买家） ---------- */
+    /* GET /api/customer/addresses → { items: AddressView[] } */
+    listAddresses: function () {
+      return request(BUYER + '/addresses', { auth: 'customer' });
+    },
+    /* POST /api/customer/addresses { recipientName, phone, province, city, district, detail, isDefault? } → AddressView */
+    createAddress: function (body) {
+      return request(BUYER + '/addresses', { method: 'POST', auth: 'customer', body: body });
+    },
+    /* PUT /api/customer/addresses/{id} → AddressView */
+    updateAddress: function (id, body) {
+      return request(BUYER + '/addresses/' + encodeURIComponent(id), {
+        method: 'PUT', auth: 'customer', body: body
+      });
+    },
+    /* DELETE /api/customer/addresses/{id} → null */
+    deleteAddress: function (id) {
+      return request(BUYER + '/addresses/' + encodeURIComponent(id), { method: 'DELETE', auth: 'customer' });
+    },
+    /* PUT /api/customer/addresses/{id}/default → AddressView（默认地址唯一） */
+    setDefaultAddress: function (id) {
+      return request(BUYER + '/addresses/' + encodeURIComponent(id) + '/default', {
+        method: 'PUT', auth: 'customer'
+      });
+    },
+
+    /* ---------- 售后（买家） ---------- */
+    /* POST /api/customer/after-sales { orderItemId, type, title, description, images?[] } → AfterSaleView */
+    createAfterSale: function (body) {
+      return request(BUYER + '/after-sales', { method: 'POST', auth: 'customer', body: body });
+    },
+    /* GET /api/customer/after-sales → { items: AfterSaleView[] } */
+    listAfterSales: function () {
+      return request(BUYER + '/after-sales', { auth: 'customer' });
+    },
+    /* GET /api/customer/after-sales/{id} → AfterSaleView */
+    getAfterSale: function (id) {
+      return request(BUYER + '/after-sales/' + encodeURIComponent(id), { auth: 'customer' });
+    },
+    /* POST /api/customer/after-sales/{id}/cancel → AfterSaleView（仅 PENDING 可撤销） */
+    cancelAfterSale: function (id) {
+      return request(BUYER + '/after-sales/' + encodeURIComponent(id) + '/cancel', {
+        method: 'POST', auth: 'customer'
+      });
+    },
+
+    /* ---------- 发货（卖家） ---------- */
+    /* POST /api/seller/orders/{orderNo}/ship { carrier, trackingNo } → OrderView（仅 PACKED 可发货）
+       carrier: SF（顺丰）| YTO（圆通）| ZTO（中通） */
+    shipOrder: function (orderNo, body) {
+      return request('/api/seller/orders/' + encodeURIComponent(orderNo) + '/ship', {
+        method: 'POST', auth: 'seller', body: body
+      });
+    },
+
+    /* ---------- 售后处理（卖家） ---------- */
+    /* GET /api/seller/after-sales?status=&page=&size= → { page, size, total, items: AfterSaleView[] } */
+    listSellerAfterSales: function (params) {
+      return request('/api/seller/after-sales', { auth: 'seller', params: params || {} });
+    },
+    /* POST /api/seller/after-sales/{id}/resolve { result } → AfterSaleView
+       result: REFUND（退款）| RETURN（退货）| EXCHANGE（换货） */
+    resolveAfterSale: function (id, result) {
+      return request('/api/seller/after-sales/' + encodeURIComponent(id) + '/resolve', {
+        method: 'POST', auth: 'seller', body: { result: result }
+      });
     }
   };
 

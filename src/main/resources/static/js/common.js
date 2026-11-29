@@ -121,6 +121,10 @@
      订单核心域枚举（PurchaseOrderView.status，周琳皓，下单结算结果仍用枚举名）：CUSTOMER_SUBMITTED → SELLER_CONFIRMED → READY_TO_SHIP。
      两种口径并存，前端统一映射到同一套文案与徽标。 */
   var ORDER_STATUS = {
+    /* 迭代 5 对外状态码：7 态（SUBMITTED/UNPAID 买家侧统一展示「待支付」） */
+    SUBMITTED:          ['待支付', 'badge-order-created'],
+    UNPAID:             ['待支付', 'badge-order-created'],
+    PAID:               ['已支付', 'badge-order-paid'],
     /* 对外状态码（李宇轩） */
     PENDING:            ['客户下单', 'badge-order-created'],
     CONFIRMED:          ['商家确认', 'badge-order-confirmed'],
@@ -139,10 +143,50 @@
   };
   /* 推进动作 → [按钮文案, 目标状态]。按钮显隐以后端 allowedActions 为准，此表仅用于文案 */
   var ORDER_ACTIONS = {
-    CONFIRM:  ['商家确认', 'SELLER_CONFIRMED'],
-    PACK:     ['备货完成', 'READY_TO_SHIP'],
-    SHIP:     ['开始发货', 'SHIPPED'],
-    COMPLETE: ['交易完成', 'COMPLETED']
+    CONFIRM:         ['商家确认', 'SELLER_CONFIRMED'],
+    PACK:            ['备货完成', 'READY_TO_SHIP'],
+    SHIP:            ['发货', 'SHIPPED'],
+    COMPLETE:        ['交易完成', 'COMPLETED'],
+    PAY:             ['去支付', 'PAID'],
+    CONFIRM_RECEIPT: ['确认收货', 'COMPLETED']
+  };
+
+  /* ---------- 迭代 5 · 支付渠道 ---------- */
+  var PAYMENT_CHANNELS = {
+    BANK_CARD:   '银行卡',
+    CREDIT_CARD: '信用卡',
+    ALIPAY:      '支付宝',
+    WECHAT:      '微信支付'
+  };
+
+  /* ---------- 迭代 5 · 物流 ---------- */
+  var CARRIERS = {
+    SF:  '顺丰速运',
+    YTO: '圆通速递',
+    ZTO: '中通快递'
+  };
+  var LOGISTICS_STATUS = {
+    PICKUP:     '待揽收',
+    IN_TRANSIT: '运输中',
+    DELIVERING: '派送中',
+    SIGNED:     '已签收'
+  };
+
+  /* ---------- 迭代 5 · 售后 ---------- */
+  var AFTER_SALE_TYPE = {
+    REFUND:   '退款',
+    RETURN:   '退货',
+    EXCHANGE: '换货'
+  };
+  var AFTER_SALE_RESULT = {
+    REFUND:   '已退款',
+    RETURN:   '已退货',
+    EXCHANGE: '已换货'
+  };
+  var AFTER_SALE_STATUS = {
+    PENDING:   ['待处理', 'badge-waiting'],
+    RESOLVED:  ['已处理', 'badge-traded'],
+    CANCELLED: ['已撤销', 'badge-offshelf']
   };
 
   function badgeHtml(map, key) {
@@ -310,6 +354,12 @@
     ORDER_BADGE: ORDER_BADGE,
     ORDER_STATUS: ORDER_STATUS,
     ORDER_ACTIONS: ORDER_ACTIONS,
+    PAYMENT_CHANNELS: PAYMENT_CHANNELS,
+    CARRIERS: CARRIERS,
+    LOGISTICS_STATUS: LOGISTICS_STATUS,
+    AFTER_SALE_TYPE: AFTER_SALE_TYPE,
+    AFTER_SALE_RESULT: AFTER_SALE_RESULT,
+    AFTER_SALE_STATUS: AFTER_SALE_STATUS,
     resolveImageUrl: resolveImageUrl,
     PLACEHOLDER_IMAGE: PLACEHOLDER_IMAGE,
     bindImageFallback: bindImageFallback,

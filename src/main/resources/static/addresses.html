@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>收货地址 · 单品小铺</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">铺</span>
+      <span class="brand-text"><strong>单品小铺</strong><small>校园二手 · 好物直达</small></span>
+    </a>
+    <div class="header-actions">
+      <div id="nav-guest" hidden>
+        <a class="btn btn-ghost btn-sm" href="login.html">登录</a>
+        <a class="btn btn-primary btn-sm" href="register.html">注册</a>
+      </div>
+      <div id="nav-user" hidden>
+        <span class="welcome">你好，<b id="nav-username">买家</b></span>
+        <a class="btn btn-ghost btn-sm" href="profile.html">个人中心</a>
+        <a class="btn btn-ghost btn-sm" href="cart.html">购物车</a>
+        <a class="btn btn-ghost btn-sm" href="favorite.html">收藏</a>
+        <a class="btn btn-ghost btn-sm" href="orders.html">我的订单</a>
+        <a class="btn btn-ghost btn-sm" href="after-sale.html">我的售后</a>
+        <button type="button" class="btn btn-ghost-danger btn-sm" id="nav-logout">退出</button>
+      </div>
+      <a class="seller-entry" href="admin.html">卖家后台</a>
+    </div>
+  </div>
+</header>
+
+<main class="container main">
+
+  <section class="card">
+    <div class="card-title-row">
+      <h3 class="card-title">收货地址</h3>
+      <span>
+        <span class="card-sub" id="addr-count" style="margin:0"></span>
+        <button type="button" class="btn btn-primary btn-sm" id="addr-new">新增地址</button>
+      </span>
+    </div>
+    <p class="card-sub">下单时默认带入默认地址，可切换；地址可随时修改或删除，默认地址唯一</p>
+
+    <div id="addr-loading">
+      <div class="skeleton sk-line"></div>
+      <div class="skeleton sk-line short"></div>
+      <div class="skeleton sk-line"></div>
+    </div>
+
+    <div id="addr-empty" class="empty-state" hidden>
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>
+      </svg>
+      <p>还没有收货地址</p>
+      <p style="font-size:12.5px;color:var(--text-muted)">点右上角「新增地址」添加第一条</p>
+    </div>
+
+    <div id="addr-body" hidden>
+      <div class="addr-list" id="addr-list"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  第 7 组 · 在线购物系统 · 迭代 5（挑战需求 C）· 买家端
+</footer>
+
+<!-- 新增 / 编辑地址弹窗 -->
+<div class="modal" id="addr-modal" hidden>
+  <div class="modal-box">
+    <h3 class="card-title" id="addr-modal-title">新增收货地址</h3>
+    <p class="card-sub" id="addr-modal-sub">带 * 为必填项</p>
+
+    <form id="addr-form" novalidate>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="addr-recipient">收货人 <span style="color:var(--danger)">*</span></label>
+          <input class="input" id="addr-recipient" maxlength="50" placeholder="请输入收货人姓名">
+          <p class="field-error" id="addr-recipient-error" hidden></p>
+        </div>
+        <div class="form-field">
+          <label for="addr-phone">联系电话 <span style="color:var(--danger)">*</span></label>
+          <input class="input" id="addr-phone" maxlength="20" inputmode="tel" placeholder="请输入手机号">
+          <p class="field-error" id="addr-phone-error" hidden></p>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label for="addr-province">省 <span style="color:var(--danger)">*</span></label>
+          <input class="input" id="addr-province" maxlength="30" placeholder="如：浙江省">
+          <p class="field-error" id="addr-province-error" hidden></p>
+        </div>
+        <div class="form-field">
+          <label for="addr-city">市 <span style="color:var(--danger)">*</span></label>
+          <input class="input" id="addr-city" maxlength="30" placeholder="如：杭州市">
+          <p class="field-error" id="addr-city-error" hidden></p>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="addr-district">区 / 县 <span style="color:var(--danger)">*</span></label>
+        <input class="input" id="addr-district" maxlength="30" placeholder="如：西湖区">
+        <p class="field-error" id="addr-district-error" hidden></p>
+      </div>
+
+      <div class="form-field">
+        <label for="addr-detail">详细地址 <span style="color:var(--danger)">*</span></label>
+        <textarea class="input" id="addr-detail" maxlength="200" placeholder="街道、门牌号、楼栋房间号等"></textarea>
+        <p class="field-error" id="addr-detail-error" hidden></p>
+      </div>
+
+      <div class="form-field">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer">
+          <input type="checkbox" id="addr-default"> 设为默认地址
+        </label>
+        <p class="field-hint">设为默认后，原有默认地址会自动取消</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="addr-cancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="addr-save">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/api.js"></script>
+<script src="js/addresses.js"></script>
+</body>
+</html>
