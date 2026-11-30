@@ -165,6 +165,7 @@ public class OrderGatewayAdapter implements OrderGateway {
         Product product = products.findById(item.getProductId()).orElse(null);
         boolean available = product != null && ProductAvailability.available(product);
         return new OrderItemView(
+                item.getId(),
                 item.getProductId(),
                 item.getProductName(),
                 product == null ? null : product.getImage(),

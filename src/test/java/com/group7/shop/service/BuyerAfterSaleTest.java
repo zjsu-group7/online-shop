@@ -156,6 +156,27 @@ class BuyerAfterSaleTest {
     }
 
     @Test
+    @DisplayName("TC-AS01b 订单列表回传 orderItemId，买家可直接据其发起售后（前后端契约）")
+    void orderListExposesOrderItemId() throws Exception {
+        Customer buyer = buyerCustomer("as1b");
+        Order order = shippedOrder(buyer, "契约商品", 3, 2);
+        String token = tokenOf(buyer);
+        long expectedItemId = firstItem(order).getId();
+
+        // 前端 after-sale.js 从订单明细里取 orderItemId 作为售后入口，视图缺该字段会导致无法发起
+        mockMvc.perform(get("/api/orders").header("X-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].orderNo").value(order.getOrderNo()))
+                .andExpect(jsonPath("$.data.items[0].items[0].orderItemId").value(expectedItemId));
+
+        mockMvc.perform(post("/api/customer/after-sales").header("X-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody(expectedItemId, "RETURN", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+    }
+
+    @Test
     @DisplayName("TC-AS02 发起售后用他人的 orderItemId → 404（防越权枚举）")
     void createWithForeignOrderItem() throws Exception {
         Customer owner = buyerCustomer("as2o");
