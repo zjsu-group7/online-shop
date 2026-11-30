@@ -75,9 +75,9 @@ class OrderAdminIntegrationTest {
     private Long customerBId;
 
     private static final OrderItemView ITEM_BOOK =
-            new OrderItemView(1L, "《软件工程》", "/uploads/book.png", new BigDecimal("59.00"), 2, new BigDecimal("118.00"), true);
+            new OrderItemView(101L, 1L, "《软件工程》", "/uploads/book.png", new BigDecimal("59.00"), 2, new BigDecimal("118.00"), true);
     private static final OrderItemView ITEM_PEN =
-            new OrderItemView(2L, "签字笔", "/uploads/pen.png", new BigDecimal("6.50"), 4, new BigDecimal("26.00"), false);
+            new OrderItemView(102L, 2L, "签字笔", "/uploads/pen.png", new BigDecimal("6.50"), 4, new BigDecimal("26.00"), false);
 
     @BeforeEach
     void setUp() throws Exception {
