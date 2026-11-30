@@ -8,20 +8,28 @@ import com.group7.shop.entity.Customer;
 import com.group7.shop.entity.Order;
 import com.group7.shop.entity.OrderItem;
 import com.group7.shop.entity.OrderStatus;
+import com.group7.shop.entity.Payment;
+import com.group7.shop.entity.PaymentChannel;
+import com.group7.shop.entity.PaymentStatus;
 import com.group7.shop.entity.Product;
+import com.group7.shop.entity.ProductCloseReason;
 import com.group7.shop.entity.ProductStatus;
 import com.group7.shop.repository.CartItemRepository;
 import com.group7.shop.repository.OrderItemRepository;
 import com.group7.shop.repository.OrderRepository;
+import com.group7.shop.repository.PaymentRepository;
 import com.group7.shop.repository.ProductRepository;
+import com.group7.shop.repository.ShippingAddressRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,20 +41,34 @@ public class OrderService {
     private final OrderItemRepository orderItems;
     private final CartItemRepository cart;
     private final ProductRepository products;
+    private final PaymentRepository payments;
+    private final ShippingAddressRepository addresses;
 
     public OrderService(OrderRepository orders, OrderItemRepository orderItems,
-                        CartItemRepository cart, ProductRepository products) {
+                        CartItemRepository cart, ProductRepository products, PaymentRepository payments,
+                        ShippingAddressRepository addresses) {
         this.orders = orders;
         this.orderItems = orderItems;
         this.cart = cart;
         this.products = products;
+        this.payments = payments;
+        this.addresses = addresses;
     }
 
     @Transactional
     public CheckoutResult checkout(Customer customer, List<Long> selectedIds) {
+        return checkout(customer, selectedIds, null);
+    }
+
+    @Transactional
+    public CheckoutResult checkout(Customer customer, List<Long> selectedIds, Long addressId) {
         if (selectedIds == null || selectedIds.isEmpty() || selectedIds.stream().anyMatch(id -> id == null)) {
             throw BusinessException.badRequest("请选择购物车商品");
         }
+        Long selectedAddressId = addressId == null
+                ? addresses.findByCustomerIdAndDefaultFlagTrue(customer.getId()).map(a -> a.getId()).orElse(null)
+                : addresses.findByIdAndCustomerId(addressId, customer.getId())
+                    .orElseThrow(() -> BusinessException.notFound("收货地址不存在")).getId();
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(selectedIds));
         List<CartItem> selected = cart.findByCustomerIdAndIdIn(customer.getId(), ids);
         if (selected.size() != ids.size()) {
@@ -74,6 +96,8 @@ public class OrderService {
         }
         Order order = orders.save(new Order(UUID.randomUUID().toString().replace("-", ""),
                 customer.getId(), total, customer.getDefaultTradePlace()));
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
+        order.setAddressId(selectedAddressId);
         for (int i = 0; i < accepted.size(); i++) {
             CartItem item = accepted.get(i);
             Product product = locked.get(i);
@@ -95,8 +119,8 @@ public class OrderService {
         if (!order.getCustomerId().equals(customerId)) {
             throw BusinessException.notFound("订单不存在");
         }
-        if (order.getStatus().ordinal() >= OrderStatus.SHIPPED.ordinal()) {
-            throw BusinessException.conflict("发货后不能取消订单");
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw BusinessException.conflict("仅待支付订单可由买家取消");
         }
         return cancel(order, reason);
     }
@@ -118,7 +142,17 @@ public class OrderService {
     private PurchaseOrderView cancel(Order order, String reason) {
         for (OrderItem item : orderItems.findByOrderIdOrderByIdAsc(order.getId())) {
             Product product = products.findByIdForUpdate(item.getProductId()).orElseThrow();
-            product.unlockStock(item.getQuantity());
+            if (order.getStatus().ordinal() >= OrderStatus.PAID.ordinal()) {
+                product.restoreStock(item.getQuantity());
+                if (product.getCloseReason() == ProductCloseReason.OUT_OF_STOCK) {
+                    product.reopen();
+                }
+            } else {
+                product.unlockStock(item.getQuantity());
+            }
+        }
+        if (order.getStatus().ordinal() >= OrderStatus.PAID.ordinal()) {
+            refund(order.getId());
         }
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(Instant.now());
@@ -133,21 +167,80 @@ public class OrderService {
         Order order = orders.findByIdForUpdate(orderId).orElseThrow(() -> BusinessException.notFound("订单不存在"));
         OrderStatus current = order.getStatus();
         if (current.isTerminal() || next == null || next == OrderStatus.CANCELLED ||
-                next.ordinal() != current.ordinal() + 1) {
+                current.ordinal() < OrderStatus.PAID.ordinal() ||
+                next.ordinal() != current.ordinal() + 1 || next == OrderStatus.COMPLETED) {
             throw BusinessException.conflict("订单状态不可回退或跳级");
-        }
-        if (next == OrderStatus.COMPLETED) {
-            for (OrderItem item : orderItems.findByOrderIdOrderByIdAsc(orderId)) {
-                Product product = products.findByIdForUpdate(item.getProductId()).orElseThrow();
-                product.commitStock(item.getQuantity());
-                if (product.getStock() == 0 && product.getStatus() == ProductStatus.ON_SALE) {
-                    product.closeOutOfStock();
-                }
-            }
         }
         order.setStatus(next);
         order.setUpdatedAt(Instant.now());
         return view(order);
+    }
+
+    @Transactional
+    public Payment pay(Long customerId, String orderNo, PaymentChannel channel) {
+        if (channel == null) {
+            throw BusinessException.badRequest("请选择支付渠道");
+        }
+        Order candidate = orders.findByOrderNo(orderNo).orElseThrow(() -> BusinessException.notFound("订单不存在"));
+        Order order = orders.findByIdForUpdate(candidate.getId()).orElseThrow();
+        if (!order.getCustomerId().equals(customerId)) {
+            throw BusinessException.notFound("订单不存在");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw BusinessException.badRequest("订单不在待支付状态");
+        }
+        if (order.getCreatedAt().isBefore(Instant.now().minus(Duration.ofHours(24)))) {
+            throw BusinessException.badRequest("订单已超时");
+        }
+        for (OrderItem item : orderItems.findByOrderIdOrderByIdAsc(order.getId())) {
+            Product product = products.findByIdForUpdate(item.getProductId()).orElseThrow();
+            product.commitStock(item.getQuantity());
+            if (product.getStock() == 0 && product.getStatus() == ProductStatus.ON_SALE) {
+                product.closeOutOfStock();
+            }
+        }
+        Payment payment = payments.save(new Payment(order.getId(), channel, order.getTotalAmount()));
+        order.setStatus(OrderStatus.PAID);
+        order.setUpdatedAt(Instant.now());
+        return payment;
+    }
+
+    @Transactional
+    public Payment refund(Long orderId) {
+        Payment payment = payments.findByOrderId(orderId)
+                .orElseThrow(() -> BusinessException.notFound("支付记录不存在"));
+        if (payment.getStatus() != PaymentStatus.SUCCESS) {
+            throw BusinessException.conflict("订单已退款");
+        }
+        payment.markRefunded();
+        return payment;
+    }
+
+    @Transactional
+    public PurchaseOrderView confirmReceipt(Long customerId, String orderNo) {
+        Order candidate = orders.findByOrderNo(orderNo).orElseThrow(() -> BusinessException.notFound("订单不存在"));
+        Order order = orders.findByIdForUpdate(candidate.getId()).orElseThrow();
+        if (!order.getCustomerId().equals(customerId)) {
+            throw BusinessException.notFound("订单不存在");
+        }
+        if (order.getStatus() != OrderStatus.SHIPPED) {
+            throw BusinessException.badRequest("订单尚未发货或已完成");
+        }
+        order.setStatus(OrderStatus.COMPLETED);
+        order.setUpdatedAt(Instant.now());
+        return view(order);
+    }
+
+    @Scheduled(fixedDelay = 60000)
+    @Transactional
+    public void cancelExpiredPayments() {
+        Instant cutoff = Instant.now().minus(Duration.ofHours(24));
+        for (Order stale : orders.findByStatusAndCreatedAtBefore(OrderStatus.PENDING_PAYMENT, cutoff)) {
+            Order order = orders.findByIdForUpdate(stale.getId()).orElseThrow();
+            if (order.getStatus() == OrderStatus.PENDING_PAYMENT && order.getCreatedAt().isBefore(cutoff)) {
+                cancel(order, "支付超时");
+            }
+        }
     }
 
     @Transactional(readOnly = true)

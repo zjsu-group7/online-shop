@@ -18,6 +18,9 @@ import java.util.Map;
 public final class OrderStatusCodes {
 
     public static final String PENDING = "PENDING";
+    public static final String SUBMITTED = "SUBMITTED";
+    public static final String UNPAID = "UNPAID";
+    public static final String PAID = "PAID";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String PACKED = "PACKED";
     public static final String SHIPPED = "SHIPPED";
@@ -27,6 +30,9 @@ public final class OrderStatusCodes {
     private static final Map<String, String> LABELS = new LinkedHashMap<>();
 
     static {
+        LABELS.put(SUBMITTED, "客户下单");
+        LABELS.put(UNPAID, "待支付");
+        LABELS.put(PAID, "已支付");
         LABELS.put(PENDING, "客户下单");
         LABELS.put(CONFIRMED, "商家确认");
         LABELS.put(PACKED, "备货完成");
