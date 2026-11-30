@@ -111,7 +111,23 @@
     failModalName: $('fail-modal-name'),
     failAction: $('fail-action'),
     failConfirm: $('fail-confirm'),
-    failCancel: $('fail-cancel')
+    failCancel: $('fail-cancel'),
+    /* 发货弹窗（迭代 5） */
+    shipModal: $('ship-modal'),
+    shipModalOrder: $('ship-modal-order'),
+    shipCarrier: $('ship-carrier'),
+    shipTracking: $('ship-tracking'),
+    shipTrackingError: $('ship-tracking-error'),
+    shipConfirm: $('ship-confirm'),
+    shipCancel: $('ship-cancel'),
+    /* 售后处理（迭代 5） */
+    asLoading: $('seller-as-loading'),
+    asEmpty: $('seller-as-empty'),
+    asBody: $('seller-as-body'),
+    asList: $('seller-as-list'),
+    asPager: $('seller-as-pagination'),
+    asCount: $('seller-as-count'),
+    asFilter: $('seller-as-filter')
   };
 
   var categories = [];      /* 类别树 */
@@ -120,6 +136,7 @@
   var editor = null;        /* 富文本编辑器 */
   var editingCatId = null;  /* 正在编辑的类别 id */
   var pendingProductId = null;
+  var shippingOrderNo = null; /* 待发货订单号 */
 
   /* ==================== 视图切换 ==================== */
 
@@ -186,6 +203,7 @@
     loadQueue();
     loadCustomers();
     loadSellerOrders();
+    loadSellerAfterSales();
   }
 
   /* ==================== 订单管理（迭代 3 · 五态状态机） ==================== */
@@ -231,9 +249,17 @@
           (it.available === false ? ' <span class="badge badge-failed">无货</span>' : '') + '</li>';
       }).join('');
 
-      /* 推进按钮：以后端 allowedActions 为唯一依据（前端不自写状态判断） */
-      var actions = o.allowedActions || [];
-      var advBtns = actions.map(function (act) {
+      /* 推进按钮：以后端 allowedActions 为唯一依据（前端不自写状态判断）
+         迭代 5：SHIP 改走专用发货接口（弹窗填运单 + 物流商）；PAY / CONFIRM_RECEIPT 属买家动作，卖家端不渲染 */
+      var actions = (o.allowedActions || []).slice();
+      if (o.status === 'PACKED' && actions.indexOf('SHIP') < 0) actions.push('SHIP');
+      var advBtns = actions.filter(function (act) {
+        return act !== 'PAY' && act !== 'CONFIRM_RECEIPT';
+      }).map(function (act) {
+        if (act === 'SHIP') {
+          return '<button type="button" class="btn btn-primary btn-xs" data-so-ship="' +
+            App.escapeHtml(o.orderNo) + '">发货</button>';
+        }
         var meta = App.ORDER_ACTIONS[act] || [act, ''];
         return '<button type="button" class="btn btn-primary btn-xs" data-so-advance="' +
           App.escapeHtml(o.orderNo) + '" data-action="' + act + '">标记' + meta[0] + '</button>';
@@ -273,8 +299,14 @@
   els.soList.addEventListener('click', async function (e) {
     var adv = e.target && e.target.closest ? e.target.closest('[data-so-advance]') : null;
     var cancel = e.target && e.target.closest ? e.target.closest('[data-so-cancel]') : null;
-    var btn = adv || cancel;
+    var ship = e.target && e.target.closest ? e.target.closest('[data-so-ship]') : null;
+    var btn = adv || cancel || ship;
     if (!btn) return;
+
+    if (ship) {
+      openShip(ship.getAttribute('data-so-ship'));
+      return;
+    }
 
     if (adv) {
       var orderNo = adv.getAttribute('data-so-advance');
@@ -309,6 +341,149 @@
       } finally {
         App.setLoading(btn, false);
       }
+    }
+  });
+
+  /* ==================== 发货（迭代 5） ==================== */
+
+  function openShip(orderNo) {
+    shippingOrderNo = orderNo;
+    els.shipModalOrder.textContent = '订单号 ' + orderNo;
+    els.shipCarrier.value = 'SF';
+    els.shipTracking.value = '';
+    App.fieldError(els.shipTrackingError, '');
+    els.shipModal.hidden = false;
+    els.shipTracking.focus();
+  }
+
+  function closeShip() {
+    els.shipModal.hidden = true;
+    shippingOrderNo = null;
+  }
+
+  els.shipCancel.addEventListener('click', closeShip);
+  els.shipTracking.addEventListener('input', function () { App.fieldError(els.shipTrackingError, ''); });
+
+  els.shipConfirm.addEventListener('click', async function () {
+    if (!shippingOrderNo) return;
+    var trackingNo = els.shipTracking.value.trim();
+    if (!trackingNo) { App.fieldError(els.shipTrackingError, '请输入运单号'); return; }
+    App.fieldError(els.shipTrackingError, '');
+    App.setLoading(els.shipConfirm, true, '发货中');
+    try {
+      await Api.shipOrder(shippingOrderNo, { carrier: els.shipCarrier.value, trackingNo: trackingNo });
+      App.showToast('发货成功，订单已转为「开始发货」', 'success');
+      closeShip();
+      loadSellerOrders();
+    } catch (err) {
+      if (err.status === 401) { closeShip(); handleAuthExpired(); return; }
+      App.showToast(err.message || '发货失败', 'error');
+      if (err.status === 400 || err.status === 409) { closeShip(); loadSellerOrders(); }
+    } finally {
+      App.setLoading(els.shipConfirm, false);
+    }
+  });
+
+  /* ==================== 售后处理（迭代 5） ==================== */
+
+  var AS_PAGE_SIZE = 10;
+  var asPage = 1;
+  var asTotal = 0;
+
+  els.asFilter.addEventListener('change', function () {
+    asPage = 1;
+    loadSellerAfterSales();
+  });
+
+  async function loadSellerAfterSales() {
+    App.show(els.asLoading, true);
+    App.show(els.asBody, false);
+    App.show(els.asEmpty, false);
+    try {
+      var data = await Api.listSellerAfterSales({
+        status: els.asFilter.value || '', page: asPage, size: AS_PAGE_SIZE
+      });
+      var items = (data && data.items) || [];
+      asTotal = Number(data && data.total) || 0;
+      els.asCount.textContent = asTotal ? ('共 ' + asTotal + ' 条') : '';
+      App.show(els.asEmpty, items.length === 0);
+      App.show(els.asBody, items.length > 0);
+      if (items.length) renderSellerAfterSales(items);
+    } catch (err) {
+      if (err.status === 401) { handleAuthExpired(); return; }
+      App.showToast(err.message || '售后列表加载失败', 'error');
+      App.show(els.asEmpty, true);
+    } finally {
+      App.show(els.asLoading, false);
+    }
+  }
+
+  function renderSellerAfterSales(items) {
+    var html = '';
+    items.forEach(function (as) {
+      var resolveBtns = '';
+      if (as.status === 'PENDING') {
+        resolveBtns =
+          '<button type="button" class="btn btn-primary btn-xs" data-as-resolve="' + App.escapeHtml(as.id) +
+            '" data-result="REFUND">退款</button> ' +
+          '<button type="button" class="btn btn-ghost btn-xs" data-as-resolve="' + App.escapeHtml(as.id) +
+            '" data-result="RETURN">退货</button> ' +
+          '<button type="button" class="btn btn-ghost btn-xs" data-as-resolve="' + App.escapeHtml(as.id) +
+            '" data-result="EXCHANGE">换货</button>';
+      }
+      html += '<div class="card" style="padding:12px 16px;margin-bottom:10px;border:1px solid var(--border,#e5e7eb)">'
+        + '<div class="card-title-row" style="margin:0">'
+          + '<b>' + App.escapeHtml(as.productName || '商品') + '</b>'
+          + '<span>' + App.badgeHtml(App.AFTER_SALE_STATUS, as.status) + '</span>'
+        + '</div>'
+        + '<p style="font-size:12.5px;color:var(--text-muted);margin:6px 0 2px">'
+          + '订单 ' + App.escapeHtml(as.orderNo || '-')
+          + '　类型：' + App.escapeHtml(App.AFTER_SALE_TYPE[as.type] || as.type || '-')
+          + '　提交时间：' + App.formatTime(as.createdAt)
+          + (as.result ? ('　结果：' + App.escapeHtml(App.AFTER_SALE_RESULT[as.result] || as.result)) : '')
+        + '</p>'
+        + '<div style="font-weight:600;margin-top:6px">' + App.escapeHtml(as.title || '') + '</div>'
+        + '<p class="as-desc">' + App.escapeHtml(as.description || '') + '</p>'
+        + renderAsImages(as.images)
+        + '<div style="margin-top:8px">' + (resolveBtns || '<span class="field-hint">该售后已结束</span>') + '</div>'
+      + '</div>';
+    });
+    els.asList.innerHTML = html;
+    App.renderPagination(els.asPager, asPage, AS_PAGE_SIZE, asTotal, function (p) {
+      asPage = p;
+      loadSellerAfterSales();
+    });
+  }
+
+  function renderAsImages(list) {
+    if (!list || !list.length) return '';
+    var html = '<div class="as-images">';
+    list.forEach(function (src) {
+      html += '<img src="' + App.escapeHtml(App.resolveImageUrl(src)) + '" alt="凭证">';
+    });
+    return html + '</div>';
+  }
+
+  els.asList.addEventListener('click', async function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-as-resolve]') : null;
+    if (!btn) return;
+    var id = btn.getAttribute('data-as-resolve');
+    var result = btn.getAttribute('data-result');
+    var label = App.AFTER_SALE_RESULT[result] || result;
+    if (!confirm('确认将售后标记为「' + label + '」？' +
+      (result === 'REFUND' ? '退款将原路退回，不要求退回商品。' : '将回补 1 件库存并扣除换货发出的库存。'))) return;
+    App.setLoading(btn, true, '处理中');
+    try {
+      await Api.resolveAfterSale(id, result);
+      App.showToast('售后已标记为「' + label + '」', 'success');
+      loadSellerAfterSales();
+      loadProducts();
+    } catch (err) {
+      if (err.status === 401) { handleAuthExpired(); return; }
+      App.showToast(err.message || '处理失败', 'error');
+      loadSellerAfterSales();
+    } finally {
+      App.setLoading(btn, false);
     }
   });
 

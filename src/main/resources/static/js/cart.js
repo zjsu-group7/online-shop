@@ -29,8 +29,17 @@
     orderBtn: $('cart-order'),
     toFavBtn: $('cart-to-fav'),
     removeBtn: $('cart-remove'),
-    shortageTip: $('cart-shortage')
+    shortageTip: $('cart-shortage'),
+    /* 结算弹窗（迭代 5：选择收货地址） */
+    checkoutModal: $('checkout-modal'),
+    checkoutSummary: $('checkout-summary'),
+    checkoutAddress: $('checkout-address'),
+    checkoutAddressHint: $('checkout-address-hint'),
+    checkoutConfirm: $('checkout-confirm'),
+    checkoutCancel: $('checkout-cancel')
   };
+
+  var pendingIds = [];   /* 结算弹窗中待下单的购物车条目 */
 
   /* ==================== 加载与渲染 ==================== */
 
@@ -57,7 +66,10 @@
   }
 
   function unavailableText(it) {
-    if (it.unavailableReason) return it.unavailableReason;
+    var r = it.unavailableReason;
+    if (r === 'OFF_SHELF') return '已下架';
+    if (r === 'OUT_OF_STOCK') return '无货';
+    if (r) return r;
     if (it.status && it.status !== 'ON_SALE') return '已下架';
     return '无货';
   }
@@ -205,13 +217,58 @@
     finally { App.setLoading(els.toFavBtn, false); }
   });
 
-  /* 提交下单（入参为购物车条目 cartItemIds；逐件缺货校验：缺货项不进订单、保留购物车） */
-  els.orderBtn.addEventListener('click', async function () {
-    var ids = checkedItemIds();   /* itemId 数组 == 后端的 cartItemIds */
-    if (!ids.length) return;
-    App.setLoading(els.orderBtn, true, '下单中');
+  /* ==================== 结算弹窗（迭代 5：选择收货地址） ==================== */
+
+  els.orderBtn.addEventListener('click', function () {
+    pendingIds = checkedItemIds();   /* itemId 数组 == 后端的 cartItemIds */
+    if (!pendingIds.length) return;
+
+    var sum = items.filter(function (it) { return selected[it.itemId]; })
+      .reduce(function (s, it) { return s + (Number(it.price) || 0) * (Number(it.quantity) || 0); }, 0);
+    els.checkoutSummary.textContent = '共 ' + pendingIds.length + ' 种商品，合计 ￥' + App.formatPrice(sum);
+    els.checkoutAddress.innerHTML = '<option value="">加载中…</option>';
+    els.checkoutAddress.disabled = true;
+    els.checkoutModal.hidden = false;
+    loadCheckoutAddresses();
+  });
+
+  els.checkoutCancel.addEventListener('click', function () {
+    els.checkoutModal.hidden = true;
+    pendingIds = [];
+  });
+
+  /* 地址加载失败不影响下单：addressId 选填，缺省由后端使用默认地址 */
+  async function loadCheckoutAddresses() {
     try {
-      var data = await Api.submitOrder(ids);
+      var data = await Api.listAddresses();
+      var list = (data && data.items) || [];
+      var html = '<option value="">不指定（使用默认地址）</option>';
+      var defaultId = '';
+      list.forEach(function (a) {
+        if (a.isDefault) defaultId = String(a.id);
+        html += '<option value="' + App.escapeHtml(a.id) + '">'
+          + App.escapeHtml((a.recipientName || '') + '　' + (a.phone || '') + '　' + [a.province, a.city, a.district, a.detail].filter(Boolean).join(' '))
+          + (a.isDefault ? '（默认）' : '') + '</option>';
+      });
+      els.checkoutAddress.innerHTML = html;
+      els.checkoutAddress.disabled = false;
+      els.checkoutAddress.value = defaultId;   /* 默认地址带入，可切换 */
+      if (!list.length) {
+        els.checkoutAddressHint.innerHTML = '还没有收货地址，可先下单或去<a href="addresses.html" target="_blank">新增地址</a>（不选地址将使用默认地址）';
+      }
+    } catch (e) {
+      els.checkoutAddress.innerHTML = '<option value="">不指定（使用默认地址）</option>';
+      els.checkoutAddress.disabled = false;
+      els.checkoutAddressHint.innerHTML = '地址加载失败，可不选地址直接下单，稍后去<a href="addresses.html" target="_blank">收货地址</a>维护';
+    }
+  }
+
+  els.checkoutConfirm.addEventListener('click', async function () {
+    if (!pendingIds.length) return;
+    var addressId = els.checkoutAddress.value;
+    App.setLoading(els.checkoutConfirm, true, '下单中');
+    try {
+      var data = await Api.submitOrder(pendingIds, addressId);
       var order = data && data.order;
       /* 后端字段为 rejected（逐件缺货/下架提示） */
       var rejected = (data && data.rejected) || [];
@@ -229,6 +286,8 @@
       } else {
         App.showToast('所选商品均已缺货或下架，未生成订单', 'error');
       }
+      els.checkoutModal.hidden = true;
+      pendingIds = [];
       load();
     } catch (err) {
       /* 全部缺货时后端 400，rejected 明细挂在错误对象上 */
@@ -241,12 +300,15 @@
           };
         });
         App.showToast('所选商品均已缺货或下架，未生成订单', 'error');
+        els.checkoutModal.hidden = true;
+        pendingIds = [];
         load();
         return;
       }
       handleAuth(err, load);
+    } finally {
+      App.setLoading(els.checkoutConfirm, false);
     }
-    finally { App.setLoading(els.orderBtn, false); }
   });
 
   /* 401 统一处理：清会话跳登录 */

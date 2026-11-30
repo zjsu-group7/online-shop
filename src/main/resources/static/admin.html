@@ -201,13 +201,15 @@
             <h3 class="card-title">订单管理</h3>
             <span class="card-sub" id="seller-orders-count" style="margin:0"></span>
           </div>
-          <p class="card-sub">状态单向推进：客户下单 → 商家确认 → 备货完成 → 开始发货 → 交易完成；交易完成前可整单取消</p>
+          <p class="card-sub">状态单向推进：待支付 → 已支付 → 商家确认 → 备货完成 → 开始发货 → 交易完成；备货完成后填运单发货，交易完成由买家确认收货触发</p>
           <div style="margin-bottom:10px">
             <select class="input" id="seller-orders-filter" style="max-width:200px">
               <option value="">全部状态</option>
-              <option value="CUSTOMER_SUBMITTED">客户下单</option>
-              <option value="SELLER_CONFIRMED">商家确认</option>
-              <option value="READY_TO_SHIP">备货完成</option>
+              <option value="SUBMITTED">待支付（下单）</option>
+              <option value="UNPAID">待支付</option>
+              <option value="PAID">已支付</option>
+              <option value="CONFIRMED">商家确认</option>
+              <option value="PACKED">备货完成</option>
               <option value="SHIPPED">开始发货</option>
               <option value="COMPLETED">交易完成</option>
               <option value="CANCELLED">已取消</option>
@@ -218,6 +220,29 @@
           <div id="seller-orders-body" hidden>
             <div id="seller-orders-list"></div>
             <div id="seller-orders-pagination" style="margin-top:12px"></div>
+          </div>
+        </section>
+
+        <!-- 售后处理（迭代 5） -->
+        <section class="card">
+          <div class="card-title-row">
+            <h3 class="card-title">售后处理</h3>
+            <span class="card-sub" id="seller-as-count" style="margin:0"></span>
+          </div>
+          <p class="card-sub">买家按单品发起售后，线下协商后在此标记处理结果：退款原路退回；退货 / 换货回补库存</p>
+          <div style="margin-bottom:10px">
+            <select class="input" id="seller-as-filter" style="max-width:200px">
+              <option value="">全部状态</option>
+              <option value="PENDING">待处理</option>
+              <option value="RESOLVED">已处理</option>
+              <option value="CANCELLED">已撤销</option>
+            </select>
+          </div>
+          <div id="seller-as-loading"><div class="skeleton sk-line"></div><div class="skeleton sk-line short"></div></div>
+          <div id="seller-as-empty" class="empty-state" hidden><p>暂无售后申请</p></div>
+          <div id="seller-as-body" hidden>
+            <div id="seller-as-list"></div>
+            <div id="seller-as-pagination" style="margin-top:12px"></div>
           </div>
         </section>
 
@@ -259,7 +284,7 @@
 </main>
 
 <footer class="site-footer">
-  第 7 组 · 在线购物系统 · 迭代 4（挑战需求 B）· 卖家后台
+  第 7 组 · 在线购物系统 · 迭代 5（挑战需求 C）· 卖家后台
 </footer>
 
 <!-- 库存修改弹窗 -->
@@ -295,6 +320,32 @@
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" id="fail-cancel">取消</button>
       <button type="button" class="btn btn-primary" id="fail-confirm">确认失败</button>
+    </div>
+  </div>
+</div>
+
+<!-- 发货弹窗（迭代 5） -->
+<div class="modal" id="ship-modal" hidden>
+  <div class="modal-box">
+    <h3 class="card-title">订单发货</h3>
+    <p class="card-sub" id="ship-modal-order"></p>
+    <div class="form-field">
+      <label for="ship-carrier">物流商 <span style="color:var(--danger)">*</span></label>
+      <select class="input" id="ship-carrier">
+        <option value="SF">顺丰速运</option>
+        <option value="YTO">圆通速递</option>
+        <option value="ZTO">中通快递</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label for="ship-tracking">运单号 <span style="color:var(--danger)">*</span></label>
+      <input class="input" id="ship-tracking" maxlength="40" placeholder="请输入运单号">
+      <p class="field-error" id="ship-tracking-error" hidden></p>
+      <p class="field-hint">发货后订单转为「开始发货」，系统生成模拟物流轨迹</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="ship-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="ship-confirm">确认发货</button>
     </div>
   </div>
 </div>
