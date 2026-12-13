@@ -53,7 +53,18 @@ public class AgentChatService {
                     "question 不能为空", "$.question");
         }
         String question = request.question().trim();
-        List<String> products = matchRelatedProducts(question);
+        List<String> products = new ArrayList<>();
+        // 协议 §6：响应 products 应回传 context 中的当前咨询商品
+        Long ctxId = extractContextProductId(request.context());
+        if (ctxId != null) {
+            products.add("P-" + ctxId);
+        }
+        // 问题文本匹配到的关联商品（去重追加）
+        for (String p : matchRelatedProducts(question)) {
+            if (!products.contains(p)) {
+                products.add(p);
+            }
+        }
 
         String answer = faq.match(question).orElseGet(() -> generateAnswer(question, request.context()));
         return new AgentChatResponse(answer, products);
@@ -72,8 +83,8 @@ public class AgentChatService {
 
     /**
      * 构造发给大模型的消息：system（含当前商品背景） → 历史对话 → 当前问题。
-     * context 含 product_id（P-{id} 或纯数字）与历史对话（messages/history/conversation，元素 {role,content}）。
-     * agent-api.md 契约未冻结前兼容多种字段名；缺失则忽略，不影响基本问答。
+     * context 含 product_id（P-{id} 或纯数字）与历史对话（协议 §6 字段名 history，元素 {role,content}）。
+     * 兼容 messages/conversation 别名；缺失则忽略，不影响基本问答。
      */
     private List<DeepSeekClient.Message> buildMessages(String question, Map<String, Object> context) {
         List<DeepSeekClient.Message> messages = new ArrayList<>();
@@ -84,14 +95,7 @@ public class AgentChatService {
     }
 
     private String buildProductHint(Map<String, Object> context) {
-        if (context == null) {
-            return "";
-        }
-        Object raw = context.get("product_id");
-        if (raw == null) {
-            raw = context.get("productId");
-        }
-        Long productId = extractProductId(raw == null ? null : raw.toString());
+        Long productId = extractContextProductId(context);
         if (productId == null) {
             return "";
         }
@@ -118,14 +122,27 @@ public class AgentChatService {
         }
     }
 
+    /** 从 context 取 product_id（兼容 productId 驼峰），返回数字 id；P-{id} 会去掉前缀。 */
+    private Long extractContextProductId(Map<String, Object> context) {
+        if (context == null) {
+            return null;
+        }
+        Object raw = context.get("product_id");
+        if (raw == null) {
+            raw = context.get("productId");
+        }
+        return raw == null ? null : extractProductId(raw.toString());
+    }
+
     private List<DeepSeekClient.Message> parseHistory(Map<String, Object> context) {
         List<DeepSeekClient.Message> history = new ArrayList<>();
         if (context == null) {
             return history;
         }
-        Object raw = context.get("messages");
+        // 协议 §6 契约字段为 history；兼容 messages / conversation 别名
+        Object raw = context.get("history");
         if (raw == null) {
-            raw = context.get("history");
+            raw = context.get("messages");
         }
         if (raw == null) {
             raw = context.get("conversation");
