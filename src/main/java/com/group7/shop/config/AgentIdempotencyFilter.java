@@ -1,0 +1,103 @@
+package com.group7.shop.config;
+
+import com.group7.shop.common.AgentError;
+import com.group7.shop.common.AgentErrorCode;
+import com.group7.shop.entity.AgentIdempotencyRecord;
+import com.group7.shop.repository.AgentIdempotencyRepository;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ContentCachingResponseWrapper;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+/**
+ * 幂等横切（李婉婷负责，Agent+ 升级）。
+ * 所有 agent POST 必带 Idempotency-Key；重复请求回放缓存响应 + Idempotent-Replayed: true。
+ */
+@Component
+public class AgentIdempotencyFilter extends OncePerRequestFilter {
+
+    private static final Duration TTL = Duration.ofHours(24);
+
+    private final AgentIdempotencyRepository idempotencyRepository;
+
+    public AgentIdempotencyFilter(AgentIdempotencyRepository idempotencyRepository) {
+        this.idempotencyRepository = idempotencyRepository;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        if (!isAgentPost(request)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        String key = request.getHeader("Idempotency-Key");
+        if (key == null || key.isBlank()) {
+            writeError(response, AgentErrorCode.INVALID_PARAMS,
+                    "缺少 Idempotency-Key 请求头", "$.headers.Idempotency-Key");
+            return;
+        }
+        if (key.length() > 255) {
+            writeError(response, AgentErrorCode.INVALID_PARAMS,
+                    "Idempotency-Key 超过 255 字符", "$.headers.Idempotency-Key");
+            return;
+        }
+
+        Optional<AgentIdempotencyRecord> cached = idempotencyRepository.findById(key);
+        if (cached.isPresent() && cached.get().getExpiresAt().isAfter(Instant.now())) {
+            replay(response, cached.get());
+            return;
+        }
+
+        ContentCachingResponseWrapper wrapper = new ContentCachingResponseWrapper(response);
+        chain.doFilter(request, wrapper);
+        int status = wrapper.getStatus();
+        byte[] content = wrapper.getContentAsByteArray();
+        if (status >= 200 && status < 300 && idempotencyRepository.findById(key).isEmpty()) {
+            idempotencyRepository.save(new AgentIdempotencyRecord(
+                    key,
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    status,
+                    new String(content, StandardCharsets.UTF_8),
+                    Instant.now(),
+                    Instant.now().plus(TTL)));
+        }
+        wrapper.copyBodyToResponse();
+    }
+
+    private boolean isAgentPost(HttpServletRequest request) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return uri.startsWith("/carts") || uri.startsWith("/checkout_sessions") || uri.startsWith("/api/agent");
+    }
+
+    private void replay(HttpServletResponse response, AgentIdempotencyRecord record) throws IOException {
+        response.setStatus(record.getStatus());
+        response.setHeader("Idempotent-Replayed", "true");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(record.getResponseBody());
+    }
+
+    private void writeError(HttpServletResponse response, AgentErrorCode code, String message, String param)
+            throws IOException {
+        response.setStatus(code.getHttpStatus().value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(AgentError.of(code, message, param).toJson());
+    }
+}
