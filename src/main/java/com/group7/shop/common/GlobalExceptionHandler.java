@@ -19,6 +19,13 @@ public class GlobalExceptionHandler {
                 .body(Result.failure(status.value(), ex.getMessage()));
     }
 
+    @ExceptionHandler(AgentBusinessException.class)
+    public ResponseEntity<AgentError> handleAgentBusinessException(AgentBusinessException ex) {
+        AgentErrorCode code = ex.getErrorCode();
+        return ResponseEntity.status(code.getHttpStatus())
+                .body(new AgentError(code.getType(), code.getCode(), ex.getMessage(), ex.getParam()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Result<Void>> handleValidation(MethodArgumentNotValidException ex) {
         String message = ex.getBindingResult().getFieldErrors().stream()
