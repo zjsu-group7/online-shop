@@ -68,6 +68,14 @@ public class Order {
     @Column(name = "tracking_no", length = 64)
     private String trackingNo;
 
+    /** 智能体下单的买家邮箱（协议 buyer.email；Agent+ 升级，Web 下单为 null）。 */
+    @Column(name = "buyer_email", length = 128)
+    private String buyerEmail;
+
+    /** 智能体下单的买家外部标识（协议 buyer.id；Agent+ 升级，Web 下单为 null）。 */
+    @Column(name = "buyer_ref", length = 128)
+    private String buyerRef;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -117,6 +125,11 @@ public class Order {
     public void setCarrier(Carrier carrier) { this.carrier = carrier; }
     public String getTrackingNo() { return trackingNo; }
     public void setTrackingNo(String trackingNo) { this.trackingNo = trackingNo; }
+
+    public String getBuyerEmail() { return buyerEmail; }
+    public void setBuyerEmail(String buyerEmail) { this.buyerEmail = buyerEmail; }
+    public String getBuyerRef() { return buyerRef; }
+    public void setBuyerRef(String buyerRef) { this.buyerRef = buyerRef; }
 
     public void setStatus(OrderStatus status) { this.status = status; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

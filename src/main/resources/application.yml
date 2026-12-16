@@ -17,3 +17,13 @@ server:
 
 app:
   upload-dir: ./uploads
+
+# Agent+ 升级（迭代 6）配置
+agent:
+  # 平台接入鉴权 key（李宇轩的 Bearer 鉴权拦截器读取）；上线前替换为真实随机 key
+  api-key: ${AGENT_API_KEY:local-dev-key-please-change}
+  # 公网可达地址（Cloudflare Tunnel），用于 feed 图片 URL 拼接
+  public-base-url: ${AGENT_PUBLIC_BASE_URL:http://localhost:8080}
+  deepseek:
+    api-key: ${AGENT_DEEPSEEK_API_KEY:}
+    base-url: https://api.deepseek.com
