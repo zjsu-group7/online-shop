@@ -76,8 +76,7 @@ public class OrderService {
         }
         List<CheckoutResult.RejectedCartItem> rejected = new ArrayList<>();
         List<CartItem> accepted = new ArrayList<>();
-        List<Product> locked = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
+        List<CheckoutLine> locked = new ArrayList<>();
         for (Long id : ids) {
             CartItem item = selected.stream().filter(candidate -> candidate.getId().equals(id)).findFirst().orElseThrow();
             Product product = products.findByIdForUpdate(item.getProductId()).orElse(null);
@@ -88,24 +87,34 @@ public class OrderService {
             }
             product.lockStock(item.getQuantity());
             accepted.add(item);
-            locked.add(product);
-            total = total.add(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+            locked.add(new CheckoutLine(product, item.getQuantity()));
         }
         if (accepted.isEmpty()) {
             return new CheckoutResult(null, rejected);
+        }
+        Order order = checkout(customer, selectedAddressId, locked);
+        cart.deleteAll(accepted);
+        return new CheckoutResult(view(order), rejected);
+    }
+
+    record CheckoutLine(Product product, int quantity) {}
+
+    /** Web 和 Agent 各自校验、锁库存，共用待支付订单和价格快照。 */
+    Order checkout(Customer customer, Long selectedAddressId, List<CheckoutLine> locked) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (CheckoutLine line : locked) {
+            total = total.add(line.product().getPrice().multiply(BigDecimal.valueOf(line.quantity())));
         }
         Order order = orders.save(new Order(UUID.randomUUID().toString().replace("-", ""),
                 customer.getId(), total, customer.getDefaultTradePlace()));
         order.setStatus(OrderStatus.PENDING_PAYMENT);
         order.setAddressId(selectedAddressId);
-        for (int i = 0; i < accepted.size(); i++) {
-            CartItem item = accepted.get(i);
-            Product product = locked.get(i);
+        for (CheckoutLine line : locked) {
+            Product product = line.product();
             orderItems.save(new OrderItem(order.getId(), product.getId(), product.getName(),
-                    product.getPrice(), item.getQuantity()));
+                    product.getPrice(), line.quantity()));
         }
-        cart.deleteAll(accepted);
-        return new CheckoutResult(view(order), rejected);
+        return order;
     }
 
     @Transactional
