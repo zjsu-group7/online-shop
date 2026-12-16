@@ -41,11 +41,12 @@ public class AgentDiscoveryController {
         transport.put("type", "http");
         transport.put("base_url", publicBaseUrl);
 
-        // 只声明已经存在的入口；chat（阶段 4）上线后再补，避免发现文档与实际能力不一致。
+        // 只声明已经存在的入口，避免发现文档与实际能力不一致（chat 阶段 4 已上线，一并声明）。
         Map<String, Object> endpoints = new LinkedHashMap<>();
         endpoints.put("feed", publicBaseUrl + "/api/agent/feed");
         endpoints.put("carts", publicBaseUrl + "/carts");
         endpoints.put("checkout_sessions", publicBaseUrl + "/checkout_sessions");
+        endpoints.put("chat", publicBaseUrl + "/api/agent/chat");
 
         Map<String, Object> authentication = new LinkedHashMap<>();
         authentication.put("type", "bearer");
@@ -55,7 +56,7 @@ public class AgentDiscoveryController {
         document.put("name", "浙江工商大学第 7 组 · 在线商城");
         document.put("protocol", protocol);
         document.put("transports", List.of(transport));
-        document.put("capabilities", List.of("feed", "cart", "checkout_session"));
+        document.put("capabilities", List.of("feed", "cart", "checkout_session", "chat"));
         document.put("authentication", authentication);
         document.put("endpoints", endpoints);
         return document;
