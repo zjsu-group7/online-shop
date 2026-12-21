@@ -22,6 +22,7 @@ import java.util.Optional;
 /**
  * 幂等横切（李婉婷负责，Agent+ 升级）。
  * 所有 agent POST 必带 Idempotency-Key（UUID v4，≤255 字符）；重复请求回放缓存响应 + 头 Idempotent-Replayed: true。
+ * 例外：商家智能体 chat（{@code POST /api/agent/chat}）为只读咨询接口，平台智能体调用不带幂等键，缺省时放行；带键仍按幂等处理。
  * 用 Filter（而非拦截器）是为了能包裹响应、缓存响应体后原样回放；仅作用于 agent POST 路径。
  */
 @Component
@@ -45,6 +46,12 @@ public class AgentIdempotencyFilter extends OncePerRequestFilter {
 
         String key = request.getHeader("Idempotency-Key");
         if (key == null || key.isBlank()) {
+            // 商家智能体 chat 为只读咨询接口：平台智能体调用不带 Idempotency-Key，缺省时直接放行；
+            // 调用方若带了键，仍走下面的幂等缓存/回放逻辑。
+            if (isChatPost(request)) {
+                chain.doFilter(request, response);
+                return;
+            }
             writeError(response, AgentErrorCode.INVALID_PARAMS,
                     "缺少 Idempotency-Key 请求头", "$.headers.Idempotency-Key");
             return;
@@ -86,6 +93,11 @@ public class AgentIdempotencyFilter extends OncePerRequestFilter {
         }
         String uri = request.getRequestURI();
         return uri.startsWith("/carts") || uri.startsWith("/checkout_sessions") || uri.startsWith("/api/agent");
+    }
+
+    /** 商家智能体 chat 的 POST（平台调用不带幂等键，单独放行）。 */
+    private boolean isChatPost(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/agent/chat");
     }
 
     private void replay(HttpServletResponse response, AgentIdempotencyRecord record) throws IOException {

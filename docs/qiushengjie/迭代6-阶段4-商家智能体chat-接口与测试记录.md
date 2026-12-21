@@ -29,7 +29,7 @@
 |---|---|---|
 | `Authorization` | `Bearer <agent.api-key>`（静态共享密钥） | 401 `UNAUTHORIZED`，`param=$.headers.Authorization` |
 | `API-Version` | 固定 `2026-11-19` | 400 `INVALID_PARAMS`，`param=$.headers.API-Version` |
-| `Idempotency-Key` | POST 必带，UUID v4，≤255 字符；重复键回放缓存响应并带 `Idempotent-Replayed: true` | 400 `INVALID_PARAMS`，`param=$.headers.Idempotency-Key` |
+| `Idempotency-Key` | 其它 agent POST 必带（UUID v4，≤255 字符）；**chat 为只读咨询接口，平台智能体调用不带该头时直接放行**，带键仍按幂等缓存/回放（`Idempotent-Replayed: true`） | 其它路径缺键 400 `INVALID_PARAMS`，`param=$.headers.Idempotency-Key` |
 | `Content-Type` | `application/json` | — |
 
 请求体：
@@ -122,7 +122,7 @@
 | blankQuestionIsInvalid | `question` 空白 → 400 `INVALID_PARAMS`（`$.question`） |
 | missingBearerIsUnauthorized | 缺 Authorization → 401 `UNAUTHORIZED` |
 | missingApiVersionIsRejected | 缺 API-Version → 400 `INVALID_PARAMS` |
-| missingIdempotencyKeyIsRejected | 缺 Idempotency-Key → 400 `INVALID_PARAMS` |
+| chatWithoutIdempotencyKeyIsAccepted | 平台调用不带 Idempotency-Key → chat 仍正常返回 200 |
 | idempotentReplay | 同 Idempotency-Key 重复请求回放响应并带 `Idempotent-Replayed: true` |
 | discoveryDeclaresChat | `/.well-known/acp.json` 匿名可访问，含 `chat` 能力与端点 |
 

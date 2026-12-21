@@ -175,14 +175,16 @@ class AgentChatIntegrationTest {
     }
 
     @Test
-    @DisplayName("缺少 Idempotency-Key：400 INVALID_PARAMS，param 指向 $.headers.Idempotency-Key")
-    void missingIdempotencyKeyIsRejected() throws Exception {
+    @DisplayName("平台智能体调用不带 Idempotency-Key：chat 仍正常返回 200")
+    void chatWithoutIdempotencyKeyIsAccepted() throws Exception {
+        // 平台侧测试连接/真实调用 POST /api/agent/chat 时不带 Idempotency-Key（只读咨询，无副作用）
         mockMvc.perform(auth(post(CHAT))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body("你好", "{}")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PARAMS"))
-                .andExpect(jsonPath("$.param").value("$.headers.Idempotency-Key"));
+                        .content(body("请问这款「不锈钢保温杯 500ml」支持刻字或定制吗？保修和售后政策是什么？",
+                                "{\"product_id\":\"P-" + cup.getId() + "\"}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer", containsString("定制")))
+                .andExpect(jsonPath("$.products[0]").value("P-" + cup.getId()));
     }
 
     @Test
