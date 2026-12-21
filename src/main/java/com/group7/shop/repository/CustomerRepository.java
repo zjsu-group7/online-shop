@@ -16,4 +16,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     /** 拦截器用：按 token 定位当前客户。 */
     Optional<Customer> findByToken(String token);
+
+    /** Agent+ 补充澄清：智能体下单按手机号查找/创建账号。 */
+    Optional<Customer> findByPhone(String phone);
 }

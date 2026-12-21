@@ -3,6 +3,7 @@ package com.group7.shop.service;
 import com.group7.shop.common.AgentBusinessException;
 import com.group7.shop.common.AgentProductId;
 import com.group7.shop.common.MoneyUtils;
+import com.group7.shop.common.PasswordHasher;
 import com.group7.shop.dto.AgentCartView;
 import com.group7.shop.dto.AgentCheckoutRequest;
 import com.group7.shop.dto.AgentCheckoutView;
@@ -12,8 +13,10 @@ import com.group7.shop.entity.Customer;
 import com.group7.shop.entity.Order;
 import com.group7.shop.entity.Product;
 import com.group7.shop.entity.ProductStatus;
+import com.group7.shop.entity.ShippingAddress;
 import com.group7.shop.repository.CustomerRepository;
 import com.group7.shop.repository.ProductRepository;
+import com.group7.shop.repository.ShippingAddressRepository;
 import com.group7.shop.service.OrderService.CheckoutLine;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -39,17 +42,20 @@ public class AgentCheckoutService {
     private final AgentCartService carts;
     private final ProductRepository products;
     private final CustomerRepository customers;
+    private final ShippingAddressRepository addresses;
     private final OrderService orders;
     private final String base;
 
     public AgentCheckoutService(EntityManager db, ObjectMapper json, AgentCartService carts,
-                                ProductRepository products, CustomerRepository customers, OrderService orders,
+                                ProductRepository products, CustomerRepository customers,
+                                ShippingAddressRepository addresses, OrderService orders,
                                 @Value("${agent.public-base-url:http://localhost:8080}") String base) {
         this.db = db;
         this.json = json;
         this.carts = carts;
         this.products = products;
         this.customers = customers;
+        this.addresses = addresses;
         this.orders = orders;
         this.base = base.replaceAll("/+$", "");
     }
@@ -104,8 +110,15 @@ public class AgentCheckoutService {
         List<CheckoutLine> items = new ArrayList<>();
         quantities.forEach((key, count) -> items.add(new CheckoutLine(locked.get(key), count)));
         snapshot(session, items);
-        Customer customer = customers.findByUsernameIgnoreCase(AgentBuyerInitializer.AGENT_BUYER_USERNAME)
-                .orElseThrow(() -> new AgentBusinessException(INTERNAL_ERROR, "未初始化智能体账号"));
+
+        // Agent+ 补充澄清：buyer.phone 隐形注册
+        Customer customer = resolveCustomer(request);
+
+        // Agent+ 补充澄清：complete 请求可选 shipping_address
+        if (request != null && request.shippingAddress() != null) {
+            saveShippingAddress(customer, request.shippingAddress());
+        }
+
         items.forEach(item -> item.product().lockStock(item.quantity()));
         Order order = orders.checkout(customer, null, items);
         order.setBuyerRef(session.getBuyerRef());
@@ -113,6 +126,56 @@ public class AgentCheckoutService {
         session.setOrderId(order.getId());
         session.setStatus("completed");
         return view(session);
+    }
+
+    /**
+     * Agent+ 补充澄清：智能体下单 buyer.phone 隐形注册
+     * —— 按手机号查 Customer，有则用，没有则自动创建（username=phone，随机密码），
+     *    都没有就兜底用系统预置 agent-buyer。
+     */
+    private Customer resolveCustomer(AgentCheckoutRequest request) {
+        String phone = null;
+        if (request != null && request.buyer() != null && request.buyer().phone() != null) {
+            phone = request.buyer().phone().trim();
+        }
+        if (phone != null && !phone.isEmpty()) {
+            final String finalPhone = phone;
+            return customers.findByPhone(finalPhone)
+                    .orElseGet(() -> {
+                        String salt = PasswordHasher.generateSalt();
+                        String raw = UUID.randomUUID().toString();
+                        Customer c = new Customer(finalPhone, salt,
+                                salt + ":" + PasswordHasher.hash(salt, raw),
+                                finalPhone, null);
+                        return customers.save(c);
+                    });
+        }
+        return customers.findByUsernameIgnoreCase(AgentBuyerInitializer.AGENT_BUYER_USERNAME)
+                .orElseThrow(() -> new AgentBusinessException(INTERNAL_ERROR, "未初始化智能体账号"));
+    }
+
+    /** 把完整地址字符串拆成「省/市/区/详细」四段存库。 */
+    private void saveShippingAddress(Customer customer, AgentCheckoutRequest.ShippingAddress src) {
+        String full = src.address() == null ? "" : src.address().trim();
+        String province = splitAddr(full, 0);
+        String city     = splitAddr(full, 1);
+        String district = splitAddr(full, 2);
+        String detail   = splitAddr(full, 3);
+        addresses.save(new ShippingAddress(
+                customer.getId(),
+                src.recipient() != null ? src.recipient() : customer.getUsername(),
+                src.phone() != null ? src.phone() : customer.getPhone(),
+                province, city, district, detail, true));
+    }
+
+    private String splitAddr(String full, int part) {
+        if (full.isEmpty()) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "^(.{2,6}?省|.{2,6}?自治区|.{2,3}?市)?(.{2,6}?市|.{2,4}?自治州|.{2,3}?盟)?(.{2,6}?区|.{2,6}?县|.{2,4}?旗|.{2,3}?市)?(.*)$")
+                .matcher(full);
+        if (!m.find()) return part == 3 ? full : "";
+        String g = m.group(part + 1);
+        return g == null ? "" : g;
     }
 
     private void replace(AgentCheckoutSession session, AgentCheckoutRequest request) {
