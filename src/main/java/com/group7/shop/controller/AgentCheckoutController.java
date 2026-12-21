@@ -59,7 +59,7 @@ public class AgentCheckoutController {
             return ResponseEntity.status(409).body(new Conflict(code.getType(), code.getCode(),
                     ex.getMessage(), "$.id", ex.order()));
         }
-        return ResponseEntity.status(405).body(AgentError.of(AgentErrorCode.INVALID_PARAMS, ex.getMessage(), "$.id"));
+        return ResponseEntity.status(405).body(AgentError.of(AgentErrorCode.SESSION_NOT_CANCELABLE, ex.getMessage(), "$.id"));
     }
 
     record Conflict(String type, String code, String message, String param, AgentCheckoutView.OrderLink order) {}

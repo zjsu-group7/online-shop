@@ -119,10 +119,11 @@ public class AgentCheckoutService {
             saveShippingAddress(customer, request.shippingAddress());
         }
 
-        items.forEach(item -> item.product().lockStock(item.quantity()));
+        items.forEach(item -> item.product().deductStock(item.quantity()));
         Order order = orders.checkout(customer, null, items);
         order.setBuyerRef(session.getBuyerRef());
         order.setBuyerEmail(session.getBuyerEmail());
+        order.setAgentOrder(Boolean.TRUE);
         session.setOrderId(order.getId());
         session.setStatus("completed");
         return view(session);

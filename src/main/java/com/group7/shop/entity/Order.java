@@ -76,6 +76,10 @@ public class Order {
     @Column(name = "buyer_ref", length = 128)
     private String buyerRef;
 
+    /** 是否为智能体订单（Agent+ 升级）：agent 结算在 complete 直扣库存，取消回补而非释放锁定。 */
+    @Column(name = "agent_order")
+    private Boolean agentOrder = Boolean.FALSE;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -130,6 +134,8 @@ public class Order {
     public void setBuyerEmail(String buyerEmail) { this.buyerEmail = buyerEmail; }
     public String getBuyerRef() { return buyerRef; }
     public void setBuyerRef(String buyerRef) { this.buyerRef = buyerRef; }
+    public Boolean getAgentOrder() { return agentOrder; }
+    public void setAgentOrder(Boolean agentOrder) { this.agentOrder = agentOrder; }
 
     public void setStatus(OrderStatus status) { this.status = status; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

@@ -151,7 +151,10 @@ public class OrderService {
     private PurchaseOrderView cancel(Order order, String reason) {
         for (OrderItem item : orderItems.findByOrderIdOrderByIdAsc(order.getId())) {
             Product product = products.findByIdForUpdate(item.getProductId()).orElseThrow();
-            if (order.getStatus().ordinal() >= OrderStatus.PAID.ordinal()) {
+            if (Boolean.TRUE.equals(order.getAgentOrder())) {
+                // Agent 订单在 complete 时已直扣 stock，取消一律回补 stock。
+                product.restoreStock(item.getQuantity());
+            } else if (order.getStatus().ordinal() >= OrderStatus.PAID.ordinal()) {
                 product.restoreStock(item.getQuantity());
                 if (product.getCloseReason() == ProductCloseReason.OUT_OF_STOCK) {
                     product.reopen();
@@ -203,7 +206,10 @@ public class OrderService {
         }
         for (OrderItem item : orderItems.findByOrderIdOrderByIdAsc(order.getId())) {
             Product product = products.findByIdForUpdate(item.getProductId()).orElseThrow();
-            product.commitStock(item.getQuantity());
+            // Agent 订单在 complete 时已直扣库存，支付时不再重复扣减。
+            if (!Boolean.TRUE.equals(order.getAgentOrder())) {
+                product.commitStock(item.getQuantity());
+            }
             if (product.getStock() == 0 && product.getStatus() == ProductStatus.ON_SALE) {
                 product.closeOutOfStock();
             }

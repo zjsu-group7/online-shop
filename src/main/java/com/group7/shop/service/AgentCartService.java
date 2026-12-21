@@ -238,7 +238,7 @@ public class AgentCartService {
         return new AgentCartView(
                 cart.getId(),
                 lines,
-                new AgentBuyerView(cart.getBuyerEmail()),
+                new AgentBuyerView(null, null, cart.getBuyerEmail(), null),
                 cart.getCurrency(),
                 calculateTotals(lines),
                 cart.getContinueUrl(),

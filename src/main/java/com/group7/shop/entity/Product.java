@@ -193,6 +193,11 @@ public class Product {
         this.stock = stockOrZero() + n;
     }
 
+    /** Agent 结算直扣库存（补充澄清：不使用 reserved_stock 预占，直接扣减 stock）。 */
+    public void deductStock(int n) {
+        this.stock = (stock == null ? 0 : stock) - n;
+    }
+
     /** 重新上架：由已下架回到在售，清空关闭信息；库存由服务层校验 > 0。 */
     public void reopen() {
         this.status = ProductStatus.ON_SALE;
