@@ -1,7 +1,8 @@
 # Agent+ iteration6 full-chain self-test (all labels in English to avoid PS5 encoding issues)
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $base = if ($env:AGENT_BASE_URL) { $env:AGENT_BASE_URL.TrimEnd('/') } else { "http://localhost:8080" }
-$key = if ($env:AGENT_API_KEY) { $env:AGENT_API_KEY } else { "sk-04cb2bd97d9144a0a40b941aa625a2fb" }
+$key = $env:AGENT_API_KEY
+if (-not $key) { Write-Output "请先设置环境变量 AGENT_API_KEY 再运行本脚本"; exit 1 }
 $pass = 0; $fail = 0
 function Check($name, $cond, $detail) {
   if ($cond) { Write-Output "PASS  $name  $detail"; $script:pass++ }

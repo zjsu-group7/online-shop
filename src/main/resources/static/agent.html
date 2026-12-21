@@ -142,7 +142,7 @@
   const inputEl = $('chat-input');
   const sendBtn = $('btn-send');
 
-  keyInput.value = localStorage.getItem(KEY_STORAGE) || 'sk-04cb2bd97d9144a0a40b941aa625a2fb';
+  keyInput.value = localStorage.getItem(KEY_STORAGE) || '';
   keyInput.addEventListener('change', () => localStorage.setItem(KEY_STORAGE, keyInput.value.trim()));
 
   function apiKey() {
